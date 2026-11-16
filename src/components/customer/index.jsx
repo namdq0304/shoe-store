@@ -42,7 +42,8 @@ export default function OnlineStore2({ session: propSession, onLogout: propLogou
   const handleLogout = () => {
     if (typeof propLogout === 'function') propLogout();
     storeLogout();
-    navigate('/login');
+    useCartStore.getState().resetOnLogout?.();
+    navigate('/', { replace: true }); // đăng xuất xong vẫn ở lại cửa hàng (xem như khách vãng lai)
   };
   const fetchCart = useCartStore((s) => s.fetchCart);
 
@@ -90,11 +91,7 @@ export default function OnlineStore2({ session: propSession, onLogout: propLogou
   };
 
   const handleAddToCart = (product, size) => {
-    if (!session) {
-      alert('⚠️ Vui lòng đăng nhập để thêm sản phẩm vào giỏ hàng!');
-      navigate('/login', { state: { from: window.location.pathname } });
-      return;
-    }
+    // Khách vãng lai vẫn thêm được (giỏ lưu trên máy); chỉ cần đăng nhập khi đặt hàng
     cartState.addToCart(product, size);
     setDetailProduct(null);
     navigate('/gio-hang');

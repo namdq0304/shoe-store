@@ -1,22 +1,38 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import React, { useState, useEffect, useRef } from 'react';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { authApi } from '../api';
-import { useAuthStore } from '../store';
+import { useAuthStore, useCartStore } from '../store';
+import GoogleLoginButton from './GoogleLoginButton.jsx';
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const SDT_REGEX = /^0\d{9}$/;
 
 /**
  * Trang đăng nhập / đăng ký dành riêng cho KHÁCH HÀNG.
- * Route: /login
+ * Route: /login  (state.from = trang cần quay lại sau khi đăng nhập; ?mode=register mở sẵn tab đăng ký)
  *
- * - Nếu đã đăng nhập là khách hàng (KHACH_HANG) → redirect về /
- * - Nếu đã đăng nhập là nhân viên (ADMIN/NHAN_VIEN) → redirect về /admin
+ * - Khách KHÔNG bắt buộc đăng nhập để xem / thêm giỏ hàng; chỉ tới đây khi cần (đặt hàng...).
+ * - Đăng nhập / đăng ký / Google xong → gộp giỏ hàng vãng lai vào tài khoản → quay lại trang trước.
+ * - Đã đăng nhập là nhân viên (ADMIN/NHAN_VIEN) → redirect về /admin
  */
 export default function AuthLogin() {
   const navigate    = useNavigate();
+  const location    = useLocation();
   const login       = useAuthStore((s) => s.login);
   const session     = useAuthStore((s) => s.session);
   const hasHydrated = useAuthStore((s) => s._hasHydrated);
+  const mergeGuestCart = useCartStore((s) => s.mergeGuestCart);
 
-  const [mode, setMode] = useState('login'); // 'login' | 'register'
+  // Chỉ quay lại đường dẫn nội bộ (tránh open-redirect)
+  const fromRaw = location.state?.from;
+  const from = typeof fromRaw === 'string' && fromRaw.startsWith('/') && !fromRaw.startsWith('//') && fromRaw !== '/login'
+    ? fromRaw : '/';
+  const dangDieuHuong = useRef(false); // true khi chính trang này đang xử lý chuyển trang sau đăng nhập
+
+  const [mode, setMode] = useState(
+    new URLSearchParams(location.search).get('mode') === 'register' ? 'register' : 'login'
+  ); // 'login' | 'register'
+  const [regErrors, setRegErrors] = useState({});
 
   // Form đăng nhập
   const [email, setEmail]               = useState('');
@@ -35,16 +51,16 @@ export default function AuthLogin() {
   const [errorMessage, setErrorMessage]   = useState('');
   const [successMessage, setSuccessMessage] = useState('');
 
-  // Auto-redirect nếu đã đăng nhập
+  // Auto-redirect nếu đã đăng nhập (mở /login khi đang có phiên)
   useEffect(() => {
-    if (!hasHydrated || !session) return;
+    if (!hasHydrated || !session || dangDieuHuong.current) return;
     const role = (session.role || '').toUpperCase();
     if (role === 'ADMIN' || role === 'NHAN_VIEN') {
       navigate('/admin', { replace: true });
     } else {
-      navigate('/', { replace: true });
+      navigate(from, { replace: true });
     }
-  }, [hasHydrated, session, navigate]);
+  }, [hasHydrated, session, navigate, from]);
 
   if (!hasHydrated) {
     return (
@@ -55,6 +71,24 @@ export default function AuthLogin() {
   }
 
   const clearMessages = () => { setErrorMessage(''); setSuccessMessage(''); };
+
+  /** Sau khi backend trả phiên (đăng nhập / đăng ký / Google): lưu phiên, gộp giỏ vãng lai, quay lại trang trước. */
+  const hoanTatDangNhap = async (res, thongBao) => {
+    dangDieuHuong.current = true;
+    login({
+      role:         res.role || 'KHACH_HANG',
+      name:         res.hoTen || res.email || 'Khách Hàng',
+      phone:        res.sdt || '',
+      email:        res.email || '',
+      accessToken:  res.accessToken,
+      refreshToken: res.refreshToken,
+      id:           res.id,
+      maKhachHang:  res.maKhachHang,
+    });
+    setSuccessMessage(thongBao || res.message || 'Đăng nhập thành công! Đang chuyển hướng...');
+    try { await mergeGuestCart(); } catch { /* giỏ vãng lai lỗi không chặn đăng nhập */ }
+    setTimeout(() => navigate(from, { replace: true }), 500);
+  };
 
   // ── Đăng nhập khách hàng ──────────────────────────────────────────────────
   const handleLogin = async (e) => {
@@ -67,19 +101,7 @@ export default function AuthLogin() {
     setLoading(true);
     try {
       const res = await authApi.loginCustomer({ username: email.trim(), password });
-      const sessionData = {
-        role:         res.role || 'KHACH_HANG',
-        name:         res.hoTen || res.email || 'Khách Hàng',
-        phone:        res.sdt || '',
-        email:        res.email || email.trim(),
-        accessToken:  res.accessToken,
-        refreshToken: res.refreshToken,
-        id:           res.id,
-        maKhachHang:  res.maKhachHang,
-      };
-      login(sessionData);
-      setSuccessMessage('Đăng nhập thành công! Đang chuyển hướng...');
-      setTimeout(() => navigate('/', { replace: true }), 400);
+      await hoanTatDangNhap(res, 'Đăng nhập thành công! Đang chuyển hướng...');
     } catch (err) {
       setErrorMessage(err.message || 'Sai email hoặc mật khẩu!');
     } finally {
@@ -87,40 +109,61 @@ export default function AuthLogin() {
     }
   };
 
-  // ── Đăng ký khách hàng ────────────────────────────────────────────────────
+  // ── Đăng ký khách hàng (xong là đăng nhập luôn) ───────────────────────────
   const handleRegister = async (e) => {
     e.preventDefault();
     clearMessages();
-    if (!regHoTen.trim() || !regEmail.trim() || !regPassword) {
-      setErrorMessage('Vui lòng điền đầy đủ họ tên, email và mật khẩu!');
-      return;
-    }
-    if (regPassword.length < 6) {
-      setErrorMessage('Mật khẩu phải có ít nhất 6 ký tự!');
-      return;
-    }
-    if (regPassword !== regConfirm) {
-      setErrorMessage('Mật khẩu xác nhận không khớp!');
-      return;
-    }
+    const er = {};
+    if (!regHoTen.trim()) er.hoTen = 'Vui lòng nhập họ tên!';
+    if (!regEmail.trim()) er.email = 'Vui lòng nhập email!';
+    else if (!EMAIL_REGEX.test(regEmail.trim())) er.email = 'Email không đúng định dạng!';
+    if (regPhone.trim() && !SDT_REGEX.test(regPhone.trim())) er.sdt = 'SĐT gồm 10 số, bắt đầu bằng 0!';
+    if (regPassword.length < 6) er.password = 'Mật khẩu ít nhất 6 ký tự!';
+    if (regPassword !== regConfirm) er.confirm = 'Mật khẩu xác nhận không khớp!';
+    setRegErrors(er);
+    if (Object.keys(er).length) return;
+
     setLoading(true);
     try {
       const res = await authApi.registerCustomer({
         hoTen: regHoTen.trim(), email: regEmail.trim(),
         sdt: regPhone.trim(), password: regPassword,
       });
-      setSuccessMessage(res.message || 'Đăng ký thành công! Hãy đăng nhập ngay.');
-      setEmail(regEmail.trim());
-      setPassword(regPassword);
-      setMode('login');
-      setRegHoTen(''); setRegEmail(''); setRegPhone('');
-      setRegPassword(''); setRegConfirm('');
+      await hoanTatDangNhap(res, res.message || 'Đăng ký thành công!');
     } catch (err) {
-      setErrorMessage(err.message || 'Đăng ký thất bại. Email có thể đã được dùng!');
+      if (err?.data?.errors) setRegErrors(err.data.errors);
+      setErrorMessage(err.message || 'Đăng ký thất bại, vui lòng thử lại!');
     } finally {
       setLoading(false);
     }
   };
+
+  // ── Đăng nhập bằng Google ─────────────────────────────────────────────────
+  const handleGoogle = async (credential) => {
+    clearMessages();
+    setLoading(true);
+    try {
+      const res = await authApi.loginGoogle(credential);
+      await hoanTatDangNhap(res, res.message);
+    } catch (err) {
+      setErrorMessage(err.message || 'Đăng nhập Google thất bại!');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const loiO = (k) => regErrors[k] && <p className="mt-1 text-[11px] text-red-600">{regErrors[k]}</p>;
+  const vien = (k) => (regErrors[k] ? 'border-red-400' : 'border-slate-200');
+  const suaO = (k, setter) => (e) => { setter(e.target.value); if (regErrors[k]) setRegErrors((x) => ({ ...x, [k]: undefined })); };
+
+  const khoiGoogle = (
+    <div className="pt-1 space-y-3">
+      <div className="flex items-center gap-3 text-[11px] text-slate-400">
+        <span className="h-px flex-1 bg-slate-200" />hoặc<span className="h-px flex-1 bg-slate-200" />
+      </div>
+      <GoogleLoginButton onCredential={handleGoogle} disabled={loading} />
+    </div>
+  );
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col justify-between selection:bg-[#c6f500] selection:text-black relative overflow-hidden">
@@ -158,6 +201,9 @@ export default function AuthLogin() {
             <h1 className="text-2xl font-black uppercase tracking-tight text-slate-900">
               {mode === 'login' ? 'Đăng Nhập' : 'Đăng Ký'} <span className="text-lime-700">VibeFlow</span>
             </h1>
+            {from !== '/' && (
+              <p className="mt-2 text-xs text-slate-500">Đăng nhập để tiếp tục — xong sẽ quay lại trang bạn đang xem.</p>
+            )}
           </div>
 
           {/* Sub-tabs */}
@@ -166,7 +212,7 @@ export default function AuthLogin() {
               <button
                 key={m}
                 type="button"
-                onClick={() => { setMode(m); clearMessages(); }}
+                onClick={() => { setMode(m); clearMessages(); setRegErrors({}); }}
                 className={`flex-1 pb-3 transition border-b-2 -mb-px ${
                   mode === m ? 'border-[#c6f500] text-lime-700' : 'border-transparent text-slate-500 hover:text-slate-900'
                 }`}
@@ -224,39 +270,51 @@ export default function AuthLogin() {
                   : <span>Đăng Nhập ➔</span>
                 }
               </button>
+              {khoiGoogle}
+              <p className="text-center text-xs text-slate-500">
+                Chưa có tài khoản?{' '}
+                <button type="button" onClick={() => { setMode('register'); clearMessages(); }} className="font-bold text-lime-700 hover:underline">
+                  Đăng ký ngay
+                </button>
+              </p>
             </form>
           )}
 
           {/* ── Form Đăng Ký ── */}
           {mode === 'register' && (
-            <form onSubmit={handleRegister} className="space-y-3">
+            <form onSubmit={handleRegister} className="space-y-3" noValidate>
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Họ Và Tên</label>
-                <input type="text" value={regHoTen} onChange={(e) => setRegHoTen(e.target.value)} placeholder="Nguyễn Văn An" required
-                  className="w-full bg-white border border-slate-200 rounded-xl px-4 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#c6f500] transition" />
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Họ Và Tên <span className="text-red-500">*</span></label>
+                <input type="text" value={regHoTen} onChange={suaO('hoTen', setRegHoTen)} placeholder="Nguyễn Văn An" maxLength={100} autoComplete="name"
+                  className={`w-full bg-white border ${vien('hoTen')} rounded-xl px-4 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#c6f500] transition`} />
+                {loiO('hoTen')}
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Email</label>
-                  <input type="email" value={regEmail} onChange={(e) => setRegEmail(e.target.value)} placeholder="email@example.com" required
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#c6f500] transition" />
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Email <span className="text-red-500">*</span></label>
+                  <input type="email" value={regEmail} onChange={suaO('email', setRegEmail)} placeholder="email@example.com" maxLength={100} autoComplete="email"
+                    className={`w-full bg-white border ${vien('email')} rounded-xl px-3 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#c6f500] transition`} />
+                  {loiO('email')}
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Số Điện Thoại</label>
-                  <input type="tel" value={regPhone} onChange={(e) => setRegPhone(e.target.value)} placeholder="0987654321"
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#c6f500] transition" />
+                  <input type="tel" inputMode="numeric" maxLength={10} value={regPhone} onChange={suaO('sdt', setRegPhone)} placeholder="0987654321" autoComplete="tel"
+                    className={`w-full bg-white border ${vien('sdt')} rounded-xl px-3 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#c6f500] transition`} />
+                  {loiO('sdt')}
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Mật Khẩu</label>
-                  <input type={showRegPassword ? 'text' : 'password'} value={regPassword} onChange={(e) => setRegPassword(e.target.value)} placeholder="••••••" required
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#c6f500] transition" />
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Mật Khẩu <span className="text-red-500">*</span></label>
+                  <input type={showRegPassword ? 'text' : 'password'} value={regPassword} onChange={suaO('password', setRegPassword)} placeholder="Ít nhất 6 ký tự" autoComplete="new-password"
+                    className={`w-full bg-white border ${vien('password')} rounded-xl px-3 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#c6f500] transition`} />
+                  {loiO('password')}
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Xác Nhận</label>
-                  <input type={showRegPassword ? 'text' : 'password'} value={regConfirm} onChange={(e) => setRegConfirm(e.target.value)} placeholder="••••••" required
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#c6f500] transition" />
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Xác Nhận <span className="text-red-500">*</span></label>
+                  <input type={showRegPassword ? 'text' : 'password'} value={regConfirm} onChange={suaO('confirm', setRegConfirm)} placeholder="Nhập lại mật khẩu" autoComplete="new-password"
+                    className={`w-full bg-white border ${vien('confirm')} rounded-xl px-3 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#c6f500] transition`} />
+                  {loiO('confirm')}
                 </div>
               </div>
               <label className="flex items-center space-x-2 text-xs text-slate-500 cursor-pointer">
@@ -266,8 +324,13 @@ export default function AuthLogin() {
               <button type="submit" disabled={loading} className="w-full py-3.5 bg-[#c6f500] hover:bg-[#b0dc00] text-black font-black uppercase text-xs tracking-wider rounded-xl transition flex items-center justify-center disabled:opacity-50">
                 {loading ? 'Đang tạo tài khoản...' : 'Đăng Ký Ngay ➔'}
               </button>
+              {khoiGoogle}
             </form>
           )}
+
+          <Link to={from} className="mt-5 block text-center text-xs text-slate-500 hover:text-slate-800 transition">
+            ← Tiếp tục mua sắm, không cần đăng nhập
+          </Link>
         </div>
       </main>
 

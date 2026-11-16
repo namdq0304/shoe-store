@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 
 /**
  * Modal in hóa đơn nhiệt K80 — dùng chung cho màn bán hàng tại kho (sau thanh toán)
@@ -11,18 +12,20 @@ import React, { useEffect, useRef } from 'react';
 export default function BillK80Modal({ bill, session, onClose }) {
   const billRef = useRef(null);
 
-  // Mở hộp thoại in sau khi modal bill render xong
+  // Mở hộp thoại in sau khi modal bill render xong (chờ 1 nhịp để trình duyệt vẽ xong bill)
   useEffect(() => {
-    if (bill && billRef.current) {
-      window.print();
-    }
+    if (!bill) return undefined;
+    const t = setTimeout(() => { if (billRef.current) window.print(); }, 300);
+    return () => clearTimeout(t);
   }, [bill]);
 
   if (!bill) return null;
 
-  return (
-    <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 print:static print:bg-white print:block print:p-0">
-      <div className="bg-white text-black rounded-2xl p-6 w-full max-w-sm font-mono text-[11px] leading-relaxed shadow-2xl print:shadow-none print:rounded-none print:max-w-full print:p-0"
+  // Render thẳng vào <body> (class k80-print-root): CSS @media print trong index.css
+  // ẩn toàn bộ phần còn lại của trang → chỉ in tờ bill khổ 80mm.
+  return createPortal(
+    <div className="k80-print-root fixed inset-0 bg-black/70 flex items-center justify-center z-[200] p-4">
+      <div className="k80-bill bg-white text-black rounded-2xl p-6 w-full max-w-sm font-mono text-[11px] leading-relaxed shadow-2xl"
            ref={billRef}>
         <div className="text-center space-y-0.5">
           <div className="text-base font-black tracking-tight italic">Vibe<span className="text-lime-600">Flow</span> Sneaker</div>
@@ -46,7 +49,7 @@ export default function BillK80Modal({ bill, session, onClose }) {
         ))}
         <div className="border-t border-dashed border-black my-2"></div>
         <div className="flex justify-between"><span>Tạm tính:</span><span>{Number(bill.tongTien).toLocaleString('vi-VN')}₫</span></div>
-        <div className="flex justify-between"><span>Giảm giá:</span><span>-{Number(bill.tienGiam || 0).toLocaleString('vi-VN')}₫</span></div>
+        <div className="flex justify-between"><span>Giảm giá{bill.maKhuyenMai ? ` (${bill.maKhuyenMai})` : ''}:</span><span>-{Number(bill.tienGiam || 0).toLocaleString('vi-VN')}₫</span></div>
         <div className="flex justify-between font-black text-sm mt-1"><span>TỔNG CỘNG:</span><span>{Number(bill.thanhTien).toLocaleString('vi-VN')}₫</span></div>
         <div className="flex justify-between mt-1">
           <span>Thanh toán:</span><span className="font-bold">{bill.phuongThuc || '—'}</span>
@@ -71,6 +74,7 @@ export default function BillK80Modal({ bill, session, onClose }) {
         <button onClick={() => window.print()} className="px-5 py-2.5 bg-[#c6f500] text-black font-black text-xs rounded-xl">🖨️ In Bill K80</button>
         <button onClick={onClose} className="px-5 py-2.5 bg-slate-100 text-slate-900 font-bold text-xs rounded-xl">Đóng</button>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

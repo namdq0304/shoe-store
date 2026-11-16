@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import axios from 'axios';
 import { formatVND, toSrc } from '../utils';
 import ImageSlider from './ImageSlider';
+import HtmlContent from './HtmlContent';
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api';
 
@@ -302,7 +303,7 @@ export default function CustomerProductDetail({ product, onClose, onAddToCart, o
             {displayDesc && (
               <div>
                 <p className="text-xs font-bold text-slate-500 uppercase tracking-wide mb-1">Mô tả</p>
-                <p className="text-slate-600 text-xs leading-relaxed">{displayDesc}</p>
+                <HtmlContent html={displayDesc} className="max-h-48 overflow-y-auto pr-1 !text-xs" />
               </div>
             )}
 

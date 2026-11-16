@@ -8,6 +8,8 @@ import KhachHangPage from "./KhachHangPage.jsx";
 import NhanVienPage from "./NhanVienPage.jsx";
 import BanHangTaiKho from "./BanHangTaiKho.jsx";
 import BillK80Modal from "./BillK80Modal.jsx";
+import InvoicePaymentTab from "./InvoicePaymentTab.jsx";
+import KhuyenMaiPage from "./KhuyenMaiPage.jsx";
 
 const fmtMoney = (v) => Number(v ?? 0).toLocaleString('vi-VN') + '₫';
 
@@ -21,6 +23,7 @@ export default function AdminPos({ session: propSession, onLogout: propLogout })
   const isAdmin = (session?.role || '').toUpperCase() === 'ADMIN';
 
   const handleLogout = () => {
+    try { sessionStorage.removeItem('vibeflow_pos_bills'); } catch { /* bỏ qua */ }
     if (typeof propLogout === 'function') propLogout();
     storeLogout();
     navigate('/login');
@@ -57,22 +60,11 @@ export default function AdminPos({ session: propSession, onLogout: propLogout })
     };
   });
 
-  // ── Orders: hóa đơn thật từ /ban-hang/hoa-don (tab Quản Lý Hóa Đơn) ──────
-  const [orders, setOrders] = useState([]);
-  useEffect(() => {
-    if (activeTab !== 'orders') return;
-    axiosClient.get('/ban-hang/hoa-don')
-      .then((res) => setOrders(Array.isArray(res) ? res : res.content || []))
-      .catch(() => setOrders([]));
-  }, [activeTab]);
-  const [orderFilter, setOrderFilter] = useState('all');
+  // ── Orders: tab Quản Lý Hóa Đơn dùng InvoicePaymentTab (/hoa-don) ──────
   const [bill, setBill] = useState(null); // bill đang in lại (modal K80)
-  const filteredOrders = orders.filter((o) => {
-    if (orderFilter === 'all') return true;
-    if (orderFilter === 'pos') return o.trangThai === 3;
-    if (orderFilter === 'completed') return o.trangThai === 3 || o.trangThai === 2;
-    return o.trangThai !== 3; // đơn online
-  });
+  const printBill = (id) => axiosClient.get(`/ban-hang/hoa-don/${id}/bill`)
+    .then(setBill)
+    .catch((e) => alert(e.message || 'Không tải được bill!'));
 
   // ── Shift state (chốt két — dữ liệu local, chưa có bảng ca làm việc) ────
   const [openingCash, setOpeningCash] = useState(0);
@@ -80,7 +72,7 @@ export default function AdminPos({ session: propSession, onLogout: propLogout })
   const [shiftNote, setShiftNote] = useState('');
 
   return (
-    <div className="bg-slate-50 text-slate-900 min-h-screen flex flex-col selection:bg-[#c6f500] selection:text-black">
+    <div className="bg-slate-50 text-slate-900 h-screen flex flex-col overflow-hidden selection:bg-[#c6f500] selection:text-black">
       {/* Top Header */}
       <header className="bg-white border-b border-slate-200 h-14 flex items-center justify-between px-4 sm:px-6 z-30">
         <div className="flex items-center space-x-3">
@@ -125,9 +117,9 @@ export default function AdminPos({ session: propSession, onLogout: propLogout })
       </header>
 
       {/* Main Body */}
-      <div className="flex-1 flex overflow-hidden">
+      <div className="flex-1 min-h-0 flex overflow-hidden">
         {/* Sidebar Nav */}
-        <aside className="w-56 bg-white border-r border-slate-200 p-3 space-y-1.5 shrink-0 hidden md:flex flex-col justify-between">
+        <aside className="w-56 bg-white border-r border-slate-200 p-3 space-y-1.5 shrink-0 hidden md:flex flex-col justify-between overflow-y-auto">
           <div className="space-y-1">
             {/* Dashboard / Thống kê — chỉ ADMIN */}
             {isAdmin && (
@@ -186,6 +178,18 @@ export default function AdminPos({ session: propSession, onLogout: propLogout })
               <span>👥</span>
               <span>Quản Lý Khách Hàng</span>
             </button>
+            {/* Khuyến mãi — chỉ ADMIN (API quản trị /khuyen-mai yêu cầu ADMIN) */}
+            {isAdmin && (
+              <button
+                  onClick={() => setActiveTab('promotion')}
+                  className={`w-full flex items-center space-x-2.5 px-3 py-2.5 rounded-xl text-xs font-bold transition ${
+                      activeTab === 'promotion' ? 'bg-[#c6f500] text-black shadow' : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'
+                  }`}
+              >
+                <span>🎟️</span>
+                <span>Quản Lý Khuyến Mãi</span>
+              </button>
+            )}
 
             <button
                 onClick={() => setActiveTab('employee')}
@@ -511,83 +515,11 @@ export default function AdminPos({ session: propSession, onLogout: propLogout })
           {activeTab === 'attribute' && (<AdminAttribute activeTab={activeTab} isAdmin={isAdmin}/>
           )}
           {activeTab === 'customer' && <KhachHangPage isAdmin={isAdmin} />}
+          {activeTab === 'promotion' && isAdmin && <KhuyenMaiPage />}
           {activeTab === 'employee' && <NhanVienPage isAdmin={isAdmin} />}
 
-          {/* TAB 3: ORDERS MANAGEMENT */}
-          {activeTab === 'orders' && (
-            <div className="space-y-4">
-              <div className="flex flex-wrap gap-2">
-                {[
-                  { id: 'all', label: 'Tất cả hóa đơn' },
-                  { id: 'pos', label: 'Hóa Đơn Tại Quầy POS' },
-                  { id: 'online', label: 'Đơn Online' },
-                  { id: 'completed', label: 'Đã hoàn thành' }
-                ].map((tab) => (
-                  <button
-                    key={tab.id}
-                    onClick={() => setOrderFilter(tab.id)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
-                      orderFilter === tab.id ? 'bg-[#c6f500] text-black' : 'bg-slate-50 text-slate-500'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
-
-              <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
-                <table className="w-full text-xs text-left">
-                  <thead className="bg-slate-50 text-slate-500 border-b border-slate-200">
-                    <tr>
-                      <th className="p-3">Mã Hóa Đơn</th>
-                      <th className="p-3">Kênh</th>
-                      <th className="p-3">Thanh Toán</th>
-                      <th className="p-3">Sản Phẩm</th>
-                      <th className="p-3 text-right">Tổng Tiền</th>
-                      <th className="p-3 text-center">Trạng Thái</th>
-                      <th className="p-3 text-center">Bill</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200/60">
-                    {orders.length === 0 && (
-                      <tr><td colSpan={7} className="p-8 text-center text-slate-500">Chưa có hóa đơn nào</td></tr>
-                    )}
-                    {filteredOrders.map((ord) => (
-                      <tr key={ord.id} className="hover:bg-slate-50/40">
-                        <td className="p-3">
-                          <div className="font-mono font-bold text-lime-700">#{ord.maHoaDon}</div>
-                          <div className="text-[10px] text-slate-500">{ord.ngayTao ? new Date(ord.ngayTao).toLocaleString('vi-VN') : ''}</div>
-                        </td>
-                        <td className="p-3 text-slate-700">{ord.trangThai === 3 ? 'Tại quầy POS' : 'Online'}</td>
-                        <td className="p-3">
-                          {ord.maPhuongThuc
-                            ? <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${ord.maPhuongThuc === 'TIEN_MAT' ? 'bg-amber-400/15 text-amber-600' : 'bg-blue-400/15 text-blue-600'}`}>
-                                {ord.phuongThuc}
-                              </span>
-                            : <span className="text-slate-500">—</span>}
-                        </td>
-                        <td className="p-3 text-slate-700">{ord.itemsSummary}</td>
-                        <td className="p-3 text-right font-black text-slate-900">{Number(ord.thanhTien || 0).toLocaleString('vi-VN')}₫</td>
-                        <td className="p-3 text-center">
-                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-[#c6f500]/15 text-lime-700">
-                            Đã Thanh Toán
-                          </span>
-                        </td>
-                        <td className="p-3 text-center">
-                          <button
-                            onClick={() => axiosClient.get(`/ban-hang/hoa-don/${ord.id}/bill`).then(setBill).catch((e) => alert(e.message || 'Không tải được bill!'))}
-                            className="px-2 py-1 bg-slate-50 hover:bg-slate-100 border border-slate-300 rounded-lg text-[10px] font-bold text-slate-700 hover:text-slate-900 transition"
-                          >
-                            🖨️ In lại
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
+          {/* TAB 3: ORDERS MANAGEMENT — hóa đơn & thanh toán */}
+          {activeTab === 'orders' && <InvoicePaymentTab onPrintBill={printBill} />}
 
           {/* TAB 4: SHIFT CLOSING */}
           {activeTab === 'shift' && (

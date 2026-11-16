@@ -18,13 +18,7 @@ export default function ProductCard({ product, onSelect, showSaleBadge = false, 
 
   const handleAddToCart = (e) => {
     e.stopPropagation();
-    // Bắt buộc phải đăng nhập mới thêm được vào giỏ hàng
-    if (!session) {
-      alert('⚠️ Vui lòng đăng nhập để thêm sản phẩm vào giỏ hàng!');
-      navigate('/login', { state: { from: window.location.pathname } });
-      return;
-    }
-
+    // Khách vãng lai vẫn thêm được vào giỏ — chỉ cần đăng nhập khi đặt hàng
     if (onAddToCart) {
       onAddToCart(product);
       return;

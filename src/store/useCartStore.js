@@ -3,11 +3,11 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import { VOUCHERS } from '../data/mockData';
 import { formatVND } from '../components/customer/utils';
 import gioHangApi  from '../api/GioHangApi.js';
-import useAuthStore from "./useAuthStore.js";
+import { getAccessToken } from '../api/authStorage';
 
-const isLoggedIn = () => {
-    return true
-};
+// Có token = đã đăng nhập → giỏ lưu trên server; chưa đăng nhập → giỏ lưu trên máy (localStorage)
+// (trước đây hàm này trả cứng `true` → khách vãng lai gọi API giỏ hàng bị 401 → không thêm được)
+const isLoggedIn = () => !!getAccessToken();
 
 export function calculateCartTotals(cart = [], appliedVoucher = null) {
     const subtotal = cart.reduce(
@@ -60,12 +60,9 @@ export const useCartStore = create(
 
             // Lấy giỏ từ server (gọi sau khi đăng nhập hoặc khi mở app)
             fetchCart: async () => {
-                console.log("call get All giỏ hangg" ,isLoggedIn())
-                console.log(isLoggedIn())
                 if (!isLoggedIn()) return;
                 set({ loading: true });
                 try {
-                    console.log("call get All giỏ hangg")
                     const rows = await gioHangApi.getAll();
                     get()._setCart(rows.map(mapServerItem));
                 } catch (e) {
@@ -95,13 +92,11 @@ export const useCartStore = create(
 
             // Trả về { ok, message } để UI hiện toast
             addToCart: async (product, size, color = product?.colors?.[0] || '') => {
-                console.log(" 98 có chạy k")
                 const variantId = product.variantId
                 if (!variantId) return { ok: false, message: 'Vui lòng chọn màu và kích thước' };
 
                 if (isLoggedIn()) {
                     try {
-                        console.log("có chạy k")
                         await gioHangApi.add(variantId, 1);
                         await get().fetchCart();
                         return { ok: true, message: 'Đã thêm vào giỏ hàng' };

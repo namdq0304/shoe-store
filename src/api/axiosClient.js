@@ -31,9 +31,13 @@ const forceLogout = () => {
   if (typeof window !== 'undefined') {
     // Thông báo để Zustand store xóa state
     window.dispatchEvent(new CustomEvent('vibeflow:auth-expired'));
-    // Redirect đúng cổng đăng nhập
-    const isAdminPath = window.location.pathname.startsWith('/admin');
-    window.location.href = isAdminPath ? '/admin/login' : '/login';
+    // Trang quản trị: bắt buộc đăng nhập lại.
+    // Web khách hàng: KHÔNG đá sang /login — khách tiếp tục xem như khách vãng lai,
+    // chỉ khi bấm chức năng cần tài khoản (đặt hàng...) mới được đưa tới trang đăng nhập.
+    const path = window.location.pathname;
+    if (path.startsWith('/admin') && path !== '/admin/login') {
+      window.location.href = '/admin/login';
+    }
   }
 };
 
@@ -72,7 +76,7 @@ axiosClient.interceptors.response.use(
     // Các endpoint auth không kích hoạt refresh (tránh loop vô hạn)
     const isAuthEndpoint = [
       '/auth/login', '/auth/admin/login', '/auth/customer/login',
-      '/auth/refresh', '/auth/customer/register',
+      '/auth/refresh', '/auth/customer/register', '/auth/customer/google',
     ].some((u) => requestUrl.includes(u));
 
     // ── 401 và 403: thử refresh token ─────────────────────────────────────────

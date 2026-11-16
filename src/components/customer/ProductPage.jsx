@@ -8,6 +8,7 @@ import StoreHeader from './components/StoreHeader';
 import useMenuData from './hooks/useMenuData';
 import SizeChartModal from './components/modals/SizeChartModal';
 import ImageSlider from './components/ImageSlider';
+import HtmlContent from './components/HtmlContent';
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api';
 
@@ -119,12 +120,7 @@ export default function ProductPage() {
 
   // ── Handlers ─────────────────────────────────────────────────────────────
   const handleAdd = () => {
-    // Bắt buộc phải đăng nhập mới thêm được vào giỏ hàng
-    if (!session) {
-      alert('⚠️ Vui lòng đăng nhập để thêm sản phẩm vào giỏ hàng!');
-      navigate('/login', { state: { from: `/san-pham/${id}` } });
-      return;
-    }
+    // Khách vãng lai vẫn thêm được vào giỏ (lưu trên máy); đăng nhập khi đặt hàng sẽ tự gộp giỏ
     if (!canAdd || !product) return;
       console.log(chosenVariant)
     addToCart(
@@ -146,14 +142,7 @@ export default function ProductPage() {
   };
 
   const handleBuyNow = () => {
-    // Bắt buộc phải đăng nhập mới mua hàng
-      console.log("150")
-    if (!session) {
-      alert('⚠️ Vui lòng đăng nhập để mua hàng!');
-      navigate('/login', { state: { from: `/san-pham/${id}` } });
-      return;
-    }
-
+    // Mua ngay: thêm vào giỏ rồi sang giỏ hàng — bước đặt hàng mới yêu cầu đăng nhập
     if (!canAdd || !product) return;
       console.log("157")
     addToCart(
@@ -457,9 +446,7 @@ export default function ProductPage() {
                 {product.moTa && (
                   <div className="pt-2 border-t border-slate-100">
                     <h3 className="text-sm font-bold text-slate-700 mb-2">Mô tả sản phẩm</h3>
-                    <p className="text-sm text-slate-600 leading-relaxed whitespace-pre-line">
-                      {product.moTa}
-                    </p>
+                    <HtmlContent html={product.moTa} />
                   </div>
                 )}
 

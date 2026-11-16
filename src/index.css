@@ -9,3 +9,27 @@
 
 .glow-lime { box-shadow: 0 0 25px -4px rgba(198, 245, 0, 0.35); }
 .glow-lime-sm { box-shadow: 0 0 15px -3px rgba(198, 245, 0, 0.25); }
+
+/* ── In bill K80 (BillK80Modal) ─────────────────────────────────────────────
+   Khi đang mở bill: ẩn toàn bộ trang (#root...), chỉ in tờ bill, khổ giấy 80mm. */
+@media print {
+  @page { size: 80mm auto; margin: 3mm; }
+  body:has(.k80-print-root) > *:not(.k80-print-root) { display: none !important; }
+  body:has(.k80-print-root) { background: #fff !important; }
+  .k80-print-root {
+    position: static !important;
+    display: block !important;
+    background: #fff !important;
+    padding: 0 !important;
+  }
+  .k80-print-root .k80-bill {
+    width: 74mm !important;
+    max-width: 74mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    font-size: 11px !important;
+  }
+  .k80-print-root .k80-bill * { color: #000 !important; }
+}

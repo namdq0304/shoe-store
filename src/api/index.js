@@ -5,6 +5,7 @@ import sanPhamApi from './sanPhamApi';
 import chatLieuApi from './chatLieuApi';
 import danhMucApi from './danhMucApi';
 import thuongHieuApi from './thuongHieuApi';
+import hoaDonApi from './hoaDonApi';
 
 export * from './authStorage';
 export {
@@ -14,6 +15,7 @@ export {
   chatLieuApi,
   danhMucApi,
   thuongHieuApi,
+  hoaDonApi,
 };
 
 export default axiosClient;

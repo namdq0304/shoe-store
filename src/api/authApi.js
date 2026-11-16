@@ -78,10 +78,23 @@ export const authApi = {
    * @param {Object} payload { email, password, hoTen, sdt }
    * @returns {Promise<Object>} { success: true, message, maKhachHang, email }
    */
-  registerCustomer: ({ email, password, hoTen, sdt }) => {
-    return axiosClient.post('/auth/customer/register', null, {
+  registerCustomer: async ({ email, password, hoTen, sdt }) => {
+    // Đăng ký xong backend trả luôn accessToken (đăng nhập ngay)
+    const data = await axiosClient.post('/auth/customer/register', null, {
       params: { email, password, hoTen, sdt },
     });
+    if (data?.accessToken) setAuthSession(data);
+    return data;
+  },
+
+  /**
+   * Đăng nhập / đăng ký Khách Hàng bằng Google
+   * Backend: POST /api/auth/customer/google  body { credential } (Google ID token từ nút Google)
+   */
+  loginGoogle: async (credential) => {
+    const data = await axiosClient.post('/auth/customer/google', { credential });
+    if (data?.accessToken) setAuthSession(data);
+    return data;
   },
 
   /**
