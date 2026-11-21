@@ -1,11 +1,10 @@
 import { useState ,useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { useCartStore, useOrderStore, useAuthStore } from '../../store';
+import { useCartStore, useAuthStore } from '../../store';
 import { formatVND, toSrc } from './utils';
 import Footer from '../Footer';
 import StoreHeader from './components/StoreHeader';
 import useMenuData from './hooks/useMenuData';
-import CheckoutModal from './components/modals/CheckoutModal';
 
 export default function CartPage() {
   const navigate = useNavigate();
@@ -29,11 +28,6 @@ export default function CartPage() {
   const removeFromCart  = useCartStore((s) => s.removeFromCart);
   const clearCart       = useCartStore((s) => s.clearCart);
   const fetchCart = useCartStore((s) => s.fetchCart);
-  // Order Store
-  const placeOrder = useOrderStore((s) => s.placeOrder);
-
-  // Modal checkout
-  const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [voucherFeedback, setVoucherFeedback] = useState(null);
   useEffect(() => {
     if (session) fetchCart();
@@ -57,25 +51,14 @@ export default function CartPage() {
   const handleCheckoutClick = () => {
     if (!session) {
       alert('⚠️ Vui lòng đăng nhập để tiến hành đặt hàng!');
-      navigate('/login', { state: { from: '/gio-hang' } });
+      navigate('/login', { state: { from: '/thanh-toan' } });
       return;
     }
     if (cart.length === 0) {
       alert('Giỏ hàng của bạn đang trống!');
       return;
     }
-    setIsCheckoutOpen(true);
-  };
-
-  const handlePlaceOrder = (form) => {
-    const order = placeOrder({ cart, total, form });
-    clearCart();
-    setIsCheckoutOpen(false);
-    alert(
-      `🎉 ĐẶT HÀNG THÀNH CÔNG!\nMã đơn hàng: #${order.id}\nTổng thanh toán: ${formatVND(order.total)}\n` +
-      'Cảm ơn bạn đã mua sắm tại VibeFlow! Bạn có thể xem lịch sử đơn hàng tại mục "Tài Khoản".'
-    );
-    navigate('/', { state: { activeTab: 'customer' } });
+    navigate('/thanh-toan');
   };
 
   return (
@@ -91,7 +74,7 @@ export default function CartPage() {
         session={session}
         isStaff={['ADMIN', 'NHAN_VIEN'].includes((session?.role || '').toUpperCase())}
         onLogout={() => { logout(); navigate('/'); }}
-        cartCount={itemCount}
+        cartCount={cart.length}
         onOpenCart={() => {}}
       />
 
@@ -101,7 +84,7 @@ export default function CartPage() {
         <nav className="flex items-center gap-2 text-xs text-slate-400 mb-6">
           <Link to="/" className="hover:text-indigo-600 transition">Trang chủ</Link>
           <span>/</span>
-          <span className="text-slate-700 font-bold">Giỏ hàng ({itemCount})</span>
+          <span className="text-slate-700 font-bold">Giỏ hàng ({cart.length})</span>
         </nav>
 
         {/* Tiêu đề trang */}
@@ -110,7 +93,7 @@ export default function CartPage() {
             <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight flex items-center gap-3">
               <span>🛒 GIỎ HÀNG CỦA BẠN</span>
               <span className="text-xs font-bold px-3 py-1 bg-indigo-50 text-indigo-600 rounded-full border border-indigo-100">
-                {itemCount} sản phẩm
+                {cart.length} sản phẩm
               </span>
             </h1>
             <p className="text-xs sm:text-sm text-slate-500 mt-1">
@@ -263,6 +246,17 @@ export default function CartPage() {
                               <span className="font-bold text-sm text-slate-700 whitespace-nowrap">
             {formatVND(prod.price)}
           </span>
+                              {prod.originalPrice > prod.price && (
+                                <span className="text-[11px] text-slate-400 line-through whitespace-nowrap">{formatVND(prod.originalPrice)}</span>
+                              )}
+                              {/* Như Shopee: báo khi giá đã đổi kể từ lúc thêm vào giỏ */}
+                              {item.priceWhenAdded != null && item.priceWhenAdded !== prod.price && (
+                                <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded whitespace-nowrap ${
+                                  prod.price < item.priceWhenAdded ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
+                                }`} title={`Lúc thêm vào giỏ: ${formatVND(item.priceWhenAdded)}`}>
+                                  {prod.price < item.priceWhenAdded ? '▼ Giá đã giảm' : '▲ Giá đã tăng'}
+                                </span>
+                              )}
                             </div>
 
                             {/* Số lượng */}
@@ -449,16 +443,6 @@ export default function CartPage() {
         onSelectBrand={() => navigate('/')}
         onOpenSizeChart={() => {}}
       />
-
-      {/* ── Modal Thanh Toán ── */}
-      {isCheckoutOpen && (
-        <CheckoutModal
-          session={session}
-          total={total}
-          onClose={() => setIsCheckoutOpen(false)}
-          onSubmit={handlePlaceOrder}
-        />
-      )}
     </div>
   );
 }

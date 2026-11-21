@@ -2,16 +2,21 @@ import { useState } from 'react';
 import OrdersTab from './OrdersTab';
 import ProfileTab from './ProfileTab';
 import PasswordTab from './PasswordTab';
+import AddressBookTab from './AddressBookTab';
 
 const tabCls = (active) =>
   `py-3 border-b-2 transition ${active ? 'border-indigo-500 text-indigo-600' : 'border-transparent text-slate-400 hover:text-slate-700'}`;
 
 export default function CustomerPortal({
-  session, onLogout,
-  orders, totalOrders, orderFilter, onChangeFilter,
+  session,
+  subTab: subTabProp, onChangeSubTab,
+  allOrders, orders, totalOrders, orderFilter, onChangeFilter,
   onViewOrder, onEditOrder, onCancelOrder,
 }) {
-  const [subTab, setSubTab] = useState('orders'); // 'orders' | 'profile' | 'password'
+  // Tab con có thể do cha điều khiển (menu tài khoản ở header) hoặc tự quản lý
+  const [localSubTab, setLocalSubTab] = useState('orders'); // 'orders' | 'profile' | 'address' | 'password'
+  const subTab = subTabProp ?? localSubTab;
+  const setSubTab = onChangeSubTab ?? setLocalSubTab;
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
@@ -28,22 +33,21 @@ export default function CustomerPortal({
             </div>
           </div>
         </div>
-        <button onClick={onLogout} className="px-4 py-2 bg-slate-100 hover:bg-red-50 hover:text-red-600 border border-slate-200 hover:border-red-200 text-xs font-bold rounded-xl transition text-slate-600">
-          Đăng Xuất
-        </button>
       </div>
 
-      <div className="flex space-x-6 border-b border-slate-200 text-xs font-bold">
+      <div className="flex gap-6 overflow-x-auto whitespace-nowrap border-b border-slate-200 text-xs font-bold">
         <button onClick={() => setSubTab('orders')} className={tabCls(subTab === 'orders')}>Đơn Hàng Của Tôi ({totalOrders})</button>
         <button onClick={() => setSubTab('profile')} className={tabCls(subTab === 'profile')}>Thông Tin Cá Nhân</button>
+        <button onClick={() => setSubTab('address')} className={tabCls(subTab === 'address')}>Sổ Địa Chỉ</button>
         <button onClick={() => setSubTab('password')} className={tabCls(subTab === 'password')}>Đổi Mật Khẩu</button>
       </div>
 
       {subTab === 'orders' && (
-        <OrdersTab orders={orders} orderFilter={orderFilter} onChangeFilter={onChangeFilter}
+        <OrdersTab allOrders={allOrders} orders={orders} orderFilter={orderFilter} onChangeFilter={onChangeFilter}
           onView={onViewOrder} onEdit={onEditOrder} onCancel={onCancelOrder} />
       )}
       {subTab === 'profile' && <ProfileTab session={session} />}
+      {subTab === 'address' && <AddressBookTab session={session} />}
       {subTab === 'password' && <PasswordTab />}
     </div>
   );

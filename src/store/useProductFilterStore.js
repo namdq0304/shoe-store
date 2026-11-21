@@ -80,15 +80,27 @@ export const useProductFilterStore = create((set, get) => ({
   selectedGender: null, // null | 'nam' | 'nu' | 'tre-em'
   selectedCategory: null,
   selectedMaterial: null,
+  // Giá trị thuộc tính theo môn đang lọc: [{ id, thuocTinhId, label }] (vd TF, Đường nhựa, Cổ cao)
+  selectedGiaTri: [],
   onlySale: false,
   sortBy: 'default',
 
+  /** Bật / tắt 1 giá trị thuộc tính. giaTri: { id, thuocTinhId, label } */
+  toggleGiaTri: (giaTri) =>
+    set((s) => ({
+      selectedGiaTri: s.selectedGiaTri.some((g) => g.id === giaTri.id)
+        ? s.selectedGiaTri.filter((g) => g.id !== giaTri.id)
+        : [...s.selectedGiaTri, giaTri],
+    })),
+  setSelectedGiaTri: (selectedGiaTri) => set({ selectedGiaTri }),
   setSearchQuery: (searchQuery) => set({ searchQuery }),
   setSelectedBrands: (selectedBrands) => set({ selectedBrands }),
   setSelectedSize: (selectedSize) => set({ selectedSize }),
   setPriceRange: (priceRange) => set({ priceRange }),
   setSelectedGender: (selectedGender) => set({ selectedGender }),
-  setSelectedCategory: (selectedCategory) => set({ selectedCategory }),
+  // Thuộc tính phụ thuộc môn (TF chỉ có ở bóng đá...) → đổi danh mục thì bỏ lọc thuộc tính
+  setSelectedCategory: (selectedCategory) =>
+    set((s) => (s.selectedCategory === selectedCategory ? {} : { selectedCategory, selectedGiaTri: [] })),
   setSelectedMaterial: (selectedMaterial) => set({ selectedMaterial }),
   setOnlySale: (onlySale) => set({ onlySale }),
   setSortBy: (sortBy) => set({ sortBy }),
@@ -102,6 +114,7 @@ export const useProductFilterStore = create((set, get) => ({
       selectedGender: null,
       selectedCategory: null,
       selectedMaterial: null,
+      selectedGiaTri: [],
       onlySale: false,
       sortBy: 'default',
     }),
@@ -121,6 +134,7 @@ export const useProductFilterStore = create((set, get) => ({
       selectedGender: gender,
       selectedCategory: category,
       selectedMaterial: material,
+      selectedGiaTri: [],
       onlySale: sale,
       sortBy: 'default',
     }),

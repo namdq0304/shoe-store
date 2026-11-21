@@ -7,6 +7,7 @@ import thuongHieuApi from '../api/thuongHieuApi.js';
 import chatLieuApi from '../api/chatLieuApi.js';
 import danhMucApi from '../api/danhMucApi.js';
 import xuatXuApi from '../api/xuatXuApi.js';
+import saleSanPhamApi from '../api/saleSanPhamApi';
 
 // Địa chỉ backend để hiển thị ảnh (urlAnh dạng "/api/hinh-anh/file/xxx.jpg")
 const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080';
@@ -18,6 +19,7 @@ export default function AdminProduct({ isAdmin }) {
 
     // ── Danh sách sản phẩm ─────────────────────────────────────────────────
     const [products, setProducts] = useState([]);
+    const [saleMap, setSaleMap] = useState({}); // { sanPhamId: sale đang chạy }
     const [prodLoading, setProdLoading] = useState(false);
     const [prodError, setProdError] = useState('');
 
@@ -113,6 +115,7 @@ export default function AdminProduct({ isAdmin }) {
                 thuongHieuId: prodBrandFilter === 'all' ? undefined : prodBrandFilter,
             });
             setProducts(Array.isArray(data?.content) ? data.content : []);
+            saleSanPhamApi.dangChay().then((m) => setSaleMap(m || {})).catch(() => setSaleMap({}));
             setTotalPages(data?.totalPages ?? 0);
             setTotalElements(data?.totalElements ?? 0);
         } catch (err) {
@@ -278,7 +281,7 @@ export default function AdminProduct({ isAdmin }) {
                             const chatLieu = chatLieuMap.get(String(p.chatLieuId)) || '—';
                             const stock = p.tongTonKho ?? 0;
                             const price = p.giaBan ?? 0;
-                            const giaGoc = p.giaGoc;
+                            const sale = saleMap[p.id];
                             const imgSrc = toSrc(p.anhChinhUrl);
 
                             return (
@@ -309,8 +312,11 @@ export default function AdminProduct({ isAdmin }) {
                                     {/* Giá bán */}
                                     <td className="px-4 py-3 text-right">
                                         <div className="font-black text-lime-700">{fmtMoney(price)}</div>
-                                        {giaGoc && giaGoc > price && (
-                                            <div className="text-slate-500 line-through text-[10px]">{fmtMoney(giaGoc)}</div>
+                                        {sale && (
+                                            <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-red-50 text-red-600 border border-red-200 text-[10px] font-black"
+                                                  title={sale.tenChuongTrinh + ' — đến ' + new Date(sale.ngayKetThuc).toLocaleString('vi-VN')}>
+                                                🏷️ Sale {sale.loaiGiam === 1 ? '−' + Number(sale.giaTriGiam) + '%' : '−' + fmtMoney(sale.giaTriGiam)}
+                                            </span>
                                         )}
                                     </td>
 

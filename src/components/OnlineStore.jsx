@@ -1041,7 +1041,7 @@ export default function OnlineStore({ session: propSession, onLogout: propLogout
                     <select value={checkoutPayment} onChange={(e) => setCheckoutPayment(e.target.value)} className={inputCls}>
                       <option>Thanh toán khi nhận hàng (COD)</option>
                       <option>Quét mã VietQR (Tự động nhận diện)</option>
-                      <option>Ví MoMo / VNPay</option>
+                      <option>Thanh toán qua VNPay</option>
                     </select>
                   </div>
 

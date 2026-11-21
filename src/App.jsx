@@ -8,6 +8,7 @@ import ProtectedRoute from './components/ProtectedRoute';
 import OnlineStore2   from './components/customer/index.jsx';
 import ProductPage    from './components/customer/ProductPage.jsx';
 import CartPage       from './components/customer/CartPage.jsx';
+import CheckoutPage   from './components/customer/CheckoutPage.jsx';
 
 const STAFF_ROLES = ['ADMIN', 'NHAN_VIEN'];
 
@@ -22,6 +23,7 @@ export default function App() {
         <Route path="/san-pham/:id"    element={<ProductPage />} />
         <Route path="/gio-hang"        element={<CartPage />} />
         <Route path="/cart"            element={<Navigate to="/gio-hang" replace />} />
+        <Route path="/thanh-toan"      element={<CheckoutPage />} />
 
         {/* ── Nhân viên / Quản trị ─────────────────── */}
         <Route path="/admin/login"     element={<AdminLogin />} />

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { INITIAL_PRODUCTS } from '../../data/mockData';
 import {useAuthStore, useCartStore} from '../../store';
 import Footer from '../Footer';
@@ -21,9 +21,7 @@ import ProductDetailModal from './components/modals/ProductDetailModal';
 import CustomerProductDetail from './components/CustomerProductDetail';
 import SizeChartModal from './components/modals/SizeChartModal';
 import CartDrawer from './components/modals/CartDrawer';
-import CheckoutModal from './components/modals/CheckoutModal';
 import OrderDetailModal from './components/modals/OrderDetailModal';
-import EditOrderModal from './components/modals/EditOrderModal';
 import CancelOrderModal from './components/modals/CancelOrderModal';
 
 export default function OnlineStore2({ session: propSession, onLogout: propLogout }) {
@@ -52,13 +50,13 @@ export default function OnlineStore2({ session: propSession, onLogout: propLogou
   },[])
 
   // ── UI state ──
+  const location = useLocation();
   const [activeTab, setActiveTab] = useState('home'); // 'home' | 'catalog' | 'customer'
+  const [accountSubTab, setAccountSubTab] = useState('orders'); // 'orders' | 'profile' | 'address' | 'password'
   const [detailProduct, setDetailProduct] = useState(null);
   const [showSizeChart, setShowSizeChart] = useState(false);
   const [isCartOpen, setIsCartOpen] = useState(false);
-  const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [viewingOrder, setViewingOrder] = useState(null);
-  const [editingOrder, setEditingOrder] = useState(null);
   const [cancelingOrder, setCancelingOrder] = useState(null);
 
 
@@ -66,7 +64,7 @@ export default function OnlineStore2({ session: propSession, onLogout: propLogou
   const filters = useProductFilters();
   const cartState = useCart();
   const orderState = useOrders();
-  const { menu } = useMenuData();
+  const { menu, categories, brands, materials } = useMenuData();
   const { hotProducts, hotLoading , products, loading } = useProducts();
 // Dùng chung cho menu, banner slider và các ô danh mục ở trang chủ
   const handleNavigate = (item) => {
@@ -78,6 +76,22 @@ export default function OnlineStore2({ session: propSession, onLogout: propLogou
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+
+  // Trang khác (giỏ hàng, thanh toán, menu tài khoản...) điều hướng về '/' kèm state
+  // { activeTab, subTab } hoặc { filter } → mở đúng tab / bộ lọc
+  useEffect(() => {
+    const st = location.state;
+    if (!st) return;
+    if (st.filter) {
+      if (st.filter.q !== undefined) handleSearch(st.filter.q);
+      else handleNavigate({ filter: st.filter });
+    } else if (st.activeTab) {
+      setActiveTab(st.activeTab);
+      if (st.subTab) setAccountSubTab(st.subTab);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.key]);
 
   // ── Handlers ──
   const handleSearch = (value) => {
@@ -99,27 +113,16 @@ export default function OnlineStore2({ session: propSession, onLogout: propLogou
 
   const handleApplyVoucher = () => alert(cartState.applyVoucher().message);
 
-  const handlePlaceOrder = (form) => {
-    const order = orderState.placeOrder({ cart: cartState.cart, total: cartState.total, form });
-    alert(
-      `🎉 ĐẶT HÀNG THÀNH CÔNG!\nMã đơn: #${order.id}\nTổng thanh toán: ${formatVND(order.total)}\n` +
-      'Bạn có thể theo dõi tiến độ, sửa thông tin nhận hoặc hủy đơn trong mục "Đơn Hàng Của Tôi".'
-    );
-    cartState.clearCart();
-    setIsCheckoutOpen(false);
-    setActiveTab('customer');
-  };
-
-  const handleCancelOrder = (reason) => {
-    orderState.cancelOrder(cancelingOrder.id, reason);
-    alert(`Đã hủy thành công đơn hàng #${cancelingOrder.id}!`);
-    setCancelingOrder(null);
-  };
-
-  const handleSaveOrder = (updated) => {
-    orderState.updateOrder(updated);
-    alert(`Đã cập nhật thông tin giao hàng cho đơn #${updated.id}!`);
-    setEditingOrder(null);
+  const handleCancelOrder = async (reason) => {
+    const order = cancelingOrder;
+    try {
+      await orderState.cancelOrder(order, reason);
+      alert(`Đã hủy thành công đơn hàng #${order.id}!`);
+    } catch (e) {
+      alert(e.message || 'Không hủy được đơn hàng!');
+    } finally {
+      setCancelingOrder(null);
+    }
   };
 
   return (
@@ -136,13 +139,15 @@ export default function OnlineStore2({ session: propSession, onLogout: propLogou
           session={session}
           isStaff={isStaff}
           onLogout={handleLogout}
-          cartCount={cartState.itemCount}
+          cartCount={cartState.cart.length}
           onOpenCart={() => navigate('/gio-hang')}
       />
 
       <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 py-6">
         {activeTab === 'home' && (
             <HomeView
+              categories={categories}
+              brands={brands}
               onNavigate={handleNavigate}
               onSelectProduct={setDetailProduct}
               hotProducts={hotProducts}
@@ -152,18 +157,19 @@ export default function OnlineStore2({ session: propSession, onLogout: propLogou
             />
         )}
         {activeTab === 'catalog' && (
-          <CatalogView filters={filters} onSelectProduct={setDetailProduct} />
+          <CatalogView filters={filters} menuData={{ categories, brands, materials }} onSelectProduct={setDetailProduct} />
         )}
         {activeTab === 'customer' && (
           <CustomerPortal
             session={session}
-            onLogout={handleLogout}
+            subTab={accountSubTab}
+            onChangeSubTab={setAccountSubTab}
+            allOrders={orderState.orders}
             orders={orderState.filteredOrders}
             totalOrders={orderState.orders.length}
             orderFilter={orderState.orderFilter}
             onChangeFilter={orderState.setOrderFilter}
             onViewOrder={setViewingOrder}
-            onEditOrder={setEditingOrder}
             onCancelOrder={setCancelingOrder}
           />
         )}
@@ -186,19 +192,8 @@ export default function OnlineStore2({ session: propSession, onLogout: propLogou
       )}
       {showSizeChart && <SizeChartModal onClose={() => setShowSizeChart(false)} />}
 
-      {isCheckoutOpen && (
-        <CheckoutModal
-          session={session}
-          total={cartState.total}
-          onClose={() => setIsCheckoutOpen(false)}
-          onSubmit={handlePlaceOrder}
-        />
-      )}
 
       {viewingOrder && <OrderDetailModal order={viewingOrder} onClose={() => setViewingOrder(null)} />}
-      {editingOrder && (
-        <EditOrderModal order={editingOrder} onClose={() => setEditingOrder(null)} onSave={handleSaveOrder} />
-      )}
       {cancelingOrder && (
         <CancelOrderModal order={cancelingOrder} onClose={() => setCancelingOrder(null)} onConfirm={handleCancelOrder} />
       )}

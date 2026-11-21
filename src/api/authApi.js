@@ -78,14 +78,32 @@ export const authApi = {
    * @param {Object} payload { email, password, hoTen, sdt }
    * @returns {Promise<Object>} { success: true, message, maKhachHang, email }
    */
-  registerCustomer: async ({ email, password, hoTen, sdt }) => {
-    // Đăng ký xong backend trả luôn accessToken (đăng nhập ngay)
-    const data = await axiosClient.post('/auth/customer/register', null, {
-      params: { email, password, hoTen, sdt },
-    });
+  registerCustomer: async ({ email, password, hoTen, sdt, otp }) => {
+    // Đăng ký xong backend trả luôn accessToken (đăng nhập ngay). Bắt buộc có OTP gửi qua email.
+    // Gửi dạng form-urlencoded (Spring @RequestParam đọc được) để mật khẩu không nằm trên URL.
+    const data = await axiosClient.post('/auth/customer/register',
+      new URLSearchParams({ email, password, hoTen, sdt: sdt || '', otp: otp || '' }),
+      { headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
     if (data?.accessToken) setAuthSession(data);
     return data;
   },
+
+  /** Đăng ký bước 1: kiểm tra thông tin + gửi OTP về email. Trả { message, choGuiLaiGiay } */
+  registerSendOtp: ({ email, password, hoTen, sdt }) =>
+    axiosClient.post('/auth/customer/register/otp',
+      new URLSearchParams({ email, password, hoTen, sdt: sdt || '' }),
+      { headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }),
+
+  /** Quên mật khẩu bước 1: gửi OTP về email đã đăng ký. */
+  forgotPasswordOtp: (email) => axiosClient.post('/auth/customer/forgot-password/otp', { email }),
+
+  /** Quên mật khẩu bước 2: xác thực OTP + đặt mật khẩu mới. */
+  resetPassword: ({ email, otp, matKhauMoi }) =>
+    axiosClient.post('/auth/customer/reset-password', { email, otp, matKhauMoi }),
+
+  /** Đổi mật khẩu khi đang đăng nhập (server kiểm tra mật khẩu hiện tại + nhập lại khớp). */
+  changePassword: ({ matKhauCu, matKhauMoi, xacNhanMatKhau }) =>
+    axiosClient.post('/auth/customer/change-password', { matKhauCu, matKhauMoi, xacNhanMatKhau }),
 
   /**
    * Đăng nhập / đăng ký Khách Hàng bằng Google

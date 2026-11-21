@@ -17,6 +17,7 @@ export const PRICE_RANGES = [
 export const ORDER_FILTERS = [
   { id: 'all', label: 'Tất cả đơn' },
   { id: 'Chờ xác nhận', label: 'Chờ xác nhận' },
+  { id: 'Đang chuẩn bị', label: 'Đang chuẩn bị' },
   { id: 'Đang giao', label: 'Đang vận chuyển' },
   { id: 'Đã giao', label: 'Đã hoàn thành' },
   { id: 'Đã hủy', label: 'Đã hủy' },
@@ -34,7 +35,7 @@ export const CANCEL_REASONS = [
 export const PAYMENT_METHODS = [
   'Thanh toán khi nhận hàng (COD)',
   'Quét mã VietQR (Tự động nhận diện)',
-  'Ví MoMo / VNPay',
+  'Thanh toán qua VNPay',
 ];
 
 export const SIZE_CHART = [
@@ -86,23 +87,39 @@ export const GENDERS = [
   { id: 'tre-em', label: 'Trẻ em' },
 ];
 
+// Dự phòng khi chưa tải được danh mục từ server — 6 môn chính (khớp migration_the_thao.sql)
 export const CATEGORIES = [
-  { id: 'sneaker', label: 'Sneaker' },
-  { id: 'chay-bo', label: 'Giày chạy bộ' },
+  { id: 'bong-da', label: 'Giày bóng đá' },
   { id: 'bong-ro', label: 'Giày bóng rổ' },
-  { id: 'boots', label: 'Boots' },
-  { id: 'sandal', label: 'Dép & Sandal' },
+  { id: 'cau-long', label: 'Giày cầu lông' },
+  { id: 'chay-bo', label: 'Giày chạy bộ' },
+  { id: 'gym', label: 'Giày tập gym' },
+  { id: 'sneaker', label: 'Giày sneaker' },
 ];
+
+/** Icon theo mã danh mục (DANH_MUC.ma_danh_muc) */
+export const CATEGORY_ICONS = {
+  BONG_DA: '⚽', BONG_RO: '🏀', CAU_LONG: '🏸', CHAY_BO: '🏃', GYM: '🏋️', SNEAKER: '👟',
+};
+
+/** Giới tính sản phẩm — khớp SAN_PHAM.gioi_tinh */
+export const GIOI_TINH_OPTIONS = [
+  { id: 0, label: 'Nam' },
+  { id: 1, label: 'Nữ' },
+  { id: 2, label: 'Unisex' },
+  { id: 3, label: 'Trẻ em' },
+];
+
 
 export const SORT_OPTIONS = [
   { id: 'default', label: 'Mặc định' },
   { id: 'price-asc', label: 'Giá thấp → cao' },
   { id: 'price-desc', label: 'Giá cao → thấp' },
-  { id: 'name', label: 'Tên A → Z' },
 ];
 
 // Tạo menu con cho Nam / Nữ / Trẻ em
-export function buildNavMenu({ categories = [], brands = [], materials = [] } = {}) {
+// Chất liệu không nằm trên menu (lọc ở thanh bên trang danh sách)
+export function buildNavMenu({ categories = [], brands = [] } = {}) {
   const catItems = categories.length > 0
     ? categories.map((c) => ({
         id: c.id,
@@ -119,24 +136,12 @@ export function buildNavMenu({ categories = [], brands = [], materials = [] } = 
       }))
     : BRANDS.map((b) => ({ id: b, label: b }));
 
-  const materialItems = materials.length > 0
-    ? materials.map((m) => ({
-        id: m.id,
-        label: m.tenChatLieu || m.label,
-        code: m.maChatLieu,
-      }))
-    : [
-        { id: 'da-that', label: 'Da thật' },
-        { id: 'canvas', label: 'Vải Canvas' },
-        { id: 'mesh', label: 'Lưới Mesh' },
-      ];
-
   const genderMenu = (title, gender, short) => ({
     label: title,
     filter: { gender },
     groups: [
       {
-        title: 'Theo loại giày',
+        title: 'Theo môn',
         items: [
           { label: `Tất cả giày ${short}`, filter: { gender } },
           ...catItems.map((c) => ({
@@ -152,18 +157,23 @@ export function buildNavMenu({ categories = [], brands = [], materials = [] } = 
           filter: { gender, brand: b.label },
         })),
       },
-      {
-        title: 'Theo chất liệu',
-        items: materialItems.map((m) => ({
-          label: `${m.label} ${short}`,
-          filter: { gender, material: m.label },
-        })),
-      },
     ],
   });
 
   return [
     { label: 'Trang Chủ', tab: 'home' },
+    {
+      label: 'Môn Thể Thao',
+      groups: [
+        {
+          title: 'Giày theo môn',
+          items: catItems.map((c) => ({
+            label: `${CATEGORY_ICONS[c.code] ? CATEGORY_ICONS[c.code] + ' ' : ''}${c.label}`,
+            filter: { category: c.id },
+          })),
+        },
+      ],
+    },
     genderMenu('Giày Nam', 'nam', 'nam'),
     genderMenu('Giày Nữ', 'nu', 'nữ'),
     genderMenu('Trẻ Em', 'tre-em', 'trẻ em'),
@@ -175,30 +185,6 @@ export function buildNavMenu({ categories = [], brands = [], materials = [] } = 
           items: brandItems.map((b) => ({
             label: b.label,
             filter: { brand: b.label },
-          })),
-        },
-      ],
-    },
-    {
-      label: 'Chất Liệu',
-      groups: [
-        {
-          title: 'Chất liệu sản phẩm',
-          items: materialItems.map((m) => ({
-            label: m.label,
-            filter: { material: m.label },
-          })),
-        },
-      ],
-    },
-    {
-      label: 'Loại Giày',
-      groups: [
-        {
-          title: 'Danh mục giày',
-          items: catItems.map((c) => ({
-            label: c.label,
-            filter: { category: c.id },
           })),
         },
       ],
@@ -218,7 +204,7 @@ export const HERO_SLIDES = [
     title: 'Air Jordan',
     subtitle: 'Huyền thoại sân bóng rổ, chuẩn phong cách đường phố.',
     cta: 'Khám phá Jordan',
-    filter: { brand: 'Jordan' },
+    filter: { brand: 'Nike' },
     image: 'https://images.unsplash.com/photo-1552346154-21d32810aba3?w=800&auto=format&fit=crop&q=80',
     gradient: 'from-indigo-600 via-violet-600 to-indigo-800',
   },

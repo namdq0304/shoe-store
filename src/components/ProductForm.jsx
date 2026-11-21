@@ -5,11 +5,18 @@ import ProductImages from './ProductImages.jsx';
 import ProductVariants from './ProductVariants.jsx';
 import hinhAnhApi from '../api/hinhAnhApi';
 import { StagedImages, StagedVariants } from './StagedExtras.jsx';
+import SalePanel from './SalePanel.jsx';
+import thuocTinhApi from '../api/thuocTinhApi';
+import { GIOI_TINH_OPTIONS } from './customer/constants';
+import ProductAttributeFields, {
+    toAttributePayload, missingRequired, fromSavedAttributes,
+} from './ProductAttributeFields.jsx';
 
 const emptyForm = {
     maSanPham: '', tenSanPham: '',
     danhMucId: '', thuongHieuId: '', xuatXuId: '', chatLieuId: '',
-    giaBan: '', giaGoc: '', moTa: '',
+    giaBan: '', moTa: '',
+    gioiTinh: '2',
 };
 
 // Chuyển sản phẩm từ API sang state của form
@@ -21,8 +28,8 @@ const toForm = (p) => ({
     xuatXuId:     p.xuatXuId ?? '',
     chatLieuId:   p.chatLieuId ?? '',
     giaBan:       p.giaBan ?? '',
-    giaGoc:       p.giaGoc ?? '',
     moTa:         p.moTa ?? '',
+    gioiTinh:     p.gioiTinh != null ? String(p.gioiTinh) : '2',
 });
 
 const inputCls =
@@ -104,16 +111,50 @@ export default function ProductForm({
 
     const setField = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
 
+    // ── Thuộc tính theo môn (loại đinh, mặt đường, độ đệm, cổ giày...) ──
+    const [attrDefs, setAttrDefs] = useState([]);
+    const [attrValues, setAttrValues] = useState({});
+    const [attrLoading, setAttrLoading] = useState(false);
+    const [attrMissing, setAttrMissing] = useState(new Set());
+
+    // Danh sách thuộc tính của môn đang chọn (+ dùng chung)
+    useEffect(() => {
+        if (!form.danhMucId) { setAttrDefs([]); return; }
+        let alive = true;
+        setAttrLoading(true);
+        thuocTinhApi.getByDanhMuc(form.danhMucId)
+            .then((res) => { if (alive) setAttrDefs(Array.isArray(res) ? res : []); })
+            .catch(() => { if (alive) setAttrDefs([]); })
+            .finally(() => { if (alive) setAttrLoading(false); });
+        return () => { alive = false; };
+    }, [form.danhMucId]);
+
+    // Sửa: nạp giá trị đã lưu của sản phẩm
+    useEffect(() => {
+        if (!productId) return;
+        let alive = true;
+        thuocTinhApi.getCuaSanPham(productId)
+            .then((res) => { if (alive) setAttrValues(fromSavedAttributes(Array.isArray(res) ? res : [])); })
+            .catch(() => {});
+        return () => { alive = false; };
+    }, [productId]);
+
+    const saveAttributes = (id) => thuocTinhApi.saveCuaSanPham(id, toAttributePayload(attrDefs, attrValues));
+
     const validate = () => {
-        if (!form.maSanPham.trim())  return 'Vui lòng nhập mã sản phẩm!';
         if (!form.tenSanPham.trim()) return 'Vui lòng nhập tên sản phẩm!';
         if (!form.danhMucId)         return 'Vui lòng chọn danh mục!';
         if (!form.thuongHieuId)      return 'Vui lòng chọn thương hiệu!';
         if (!form.xuatXuId)          return 'Vui lòng chọn xuất xứ!';
-        if (form.giaBan === '' || isNaN(+form.giaBan) || +form.giaBan <= 0)
-            return 'Giá bán không hợp lệ!';
-        if (form.giaGoc !== '' && (isNaN(+form.giaGoc) || +form.giaGoc < +form.giaBan))
-            return 'Giá gốc phải lớn hơn hoặc bằng giá bán!';
+        // Giá bán mặc định chỉ cần khi thêm mới (để điền cho biến thể để trống giá)
+        if (isAdd && (form.giaBan === '' || isNaN(+form.giaBan) || +form.giaBan <= 0))
+            return 'Giá bán mặc định không hợp lệ!';
+        const miss = missingRequired(attrDefs, attrValues);
+        setAttrMissing(miss);
+        if (miss.size) {
+            return 'Vui lòng nhập thuộc tính bắt buộc: '
+                + attrDefs.filter((t) => miss.has(t.id)).map((t) => t.tenThuocTinh).join(', ');
+        }
         return '';
     };
 
@@ -125,19 +166,26 @@ export default function ProductForm({
         setError('');
         try {
             const payload = {
-                maSanPham:    form.maSanPham.trim(),
                 tenSanPham:   form.tenSanPham.trim(),
                 danhMucId:    Number(form.danhMucId),
                 thuongHieuId: Number(form.thuongHieuId),
                 xuatXuId:     Number(form.xuatXuId),
                 chatLieuId:   form.chatLieuId ? Number(form.chatLieuId) : null,
-                giaBan:       Number(form.giaBan),
-                giaGoc:       form.giaGoc !== '' ? Number(form.giaGoc) : null,
+                giaBan:       form.giaBan !== '' ? Number(form.giaBan) : null,
                 moTa:         form.moTa.trim(),
+                gioiTinh:     form.gioiTinh !== '' ? Number(form.gioiTinh) : 2,
             };
             if (!isAdd) {
                 // ── SỬA: chỉ cập nhật thông tin, ảnh/biến thể đã lưu riêng ──
                 const saved = await sanPhamApi.update(current.id, payload);
+                // Lưu thuộc tính sau khi đã cập nhật danh mục (server kiểm thuộc tính theo môn mới)
+                try {
+                    await saveAttributes(current.id);
+                } catch (e) {
+                    await onSaved?.(saved, 'edit');
+                    setError(`Đã lưu thông tin, nhưng thuộc tính chưa lưu được: ${e.response?.data?.message || e.message || 'lỗi'}`);
+                    return;
+                }
                 await onSaved?.(saved, 'edit');
                 onClose();
                 return;
@@ -150,6 +198,13 @@ export default function ProductForm({
             if (!newId) throw new Error('Server không trả về id sản phẩm!');
 
             const problems = [];
+
+            // 1b) thuộc tính theo môn
+            try {
+                await saveAttributes(newId);
+            } catch (e) {
+                problems.push(`Thuộc tính: ${e.response?.data?.message || e.message || 'lưu thất bại'}`);
+            }
 
             // 2) upload ảnh (mọi ảnh một lượt), rồi đặt ảnh chính
             if (stagedImages.length > 0) {
@@ -170,8 +225,8 @@ export default function ProductForm({
                     await chiTietSanPhamApi.createBulk({
                         sanPhamId: newId,
                         mauSacId: v.mauSacId,
-                        giaBan: v.giaBan,
-                        giaGoc: v.giaGoc,
+                        // Biến thể để trống giá bán → dùng giá bán mặc định của sản phẩm (trước đây gửi null → không bán được)
+                        giaBan: v.giaBan ?? Number(form.giaBan),
                         giaNhap: v.giaNhap,
                         items: v.items.map(({ kichThuocId, soLuong }) => ({ kichThuocId, soLuong })),
                     });
@@ -230,10 +285,12 @@ export default function ProductForm({
                     )}
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                        <Field label="Mã sản phẩm *">
-                            <input value={form.maSanPham} onChange={setField('maSanPham')}
-                                   disabled={!isAdd} maxLength={20} placeholder="SP013"
-                                   className={`${inputCls} font-mono disabled:opacity-50`} />
+                        {/* Mã do server tự sinh khi lưu (SP + 8 ký tự, không trùng) — không cho nhập tay */}
+                        <Field label="Mã sản phẩm">
+                            <input value={isAdd ? '' : form.maSanPham} readOnly disabled
+                                   placeholder="Tự động tạo khi lưu"
+                                   title={isAdd ? 'Hệ thống tự tạo mã khi lưu sản phẩm' : 'Mã sản phẩm không đổi được'}
+                                   className={`${inputCls} font-mono bg-slate-100 text-slate-600 cursor-not-allowed`} />
                         </Field>
                         <Field label="Tên sản phẩm *" className="sm:col-span-2">
                             <input value={form.tenSanPham} onChange={setField('tenSanPham')}
@@ -255,19 +312,50 @@ export default function ProductForm({
                                      options={chatLieus} labelKey="tenChatLieu" placeholder="-- Chọn chất liệu --" />
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <Field label="Giá bán mặc định (₫) *">
-                            <input type="number" min="0" value={form.giaBan} onChange={setField('giaBan')}
-                                   placeholder="2890000" className={`${inputCls} !text-lime-700`} />
-                        </Field>
-                        <Field label="Giá gốc mặc định (₫)">
-                            <input type="number" min="0" value={form.giaGoc} onChange={setField('giaGoc')}
-                                   placeholder="3400000" className={inputCls} />
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <Field label="Giới tính">
+                            <select value={form.gioiTinh} onChange={setField('gioiTinh')} className={inputCls}>
+                                {GIOI_TINH_OPTIONS.map((g) => (
+                                    <option key={g.id} value={g.id}>{g.label}</option>
+                                ))}
+                            </select>
                         </Field>
                     </div>
-                    <p className="text-[10px] text-slate-500 -mt-2">
-                        Biến thể để trống giá sẽ dùng hai giá này. Giá nhập nhập ở từng biến thể.
-                    </p>
+
+                    {/* Thuộc tính theo môn — đổi danh mục thì danh sách đổi theo */}
+                    <div className="space-y-2">
+                        <p className="font-bold text-slate-700 uppercase">
+                            Thuộc tính theo môn
+                            <span className="ml-2 normal-case font-normal text-[10px] text-slate-400">
+                                (quản lý ở Thuộc tính → Thuộc tính theo môn)
+                            </span>
+                        </p>
+                        {form.danhMucId ? (
+                            <ProductAttributeFields
+                                defs={attrDefs}
+                                values={attrValues}
+                                onChange={(next) => { setAttrValues(next); setAttrMissing(new Set()); }}
+                                loading={attrLoading}
+                                missing={attrMissing}
+                            />
+                        ) : (
+                            <p className="text-[11px] text-slate-400">Chọn danh mục để nhập thuộc tính.</p>
+                        )}
+                    </div>
+
+                    {isAdd && (
+                        <>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <Field label="Giá bán mặc định (₫) *">
+                                    <input type="number" min="0" value={form.giaBan} onChange={setField('giaBan')}
+                                           placeholder="2890000" className={`${inputCls} !text-lime-700`} />
+                                </Field>
+                            </div>
+                            <p className="text-[10px] text-slate-500 -mt-2">
+                                Biến thể để trống giá bán sẽ dùng giá này. Giá nhập nhập ở từng biến thể. Giảm giá → dùng “Sale sản phẩm” sau khi tạo.
+                            </p>
+                        </>
+                    )}
 
                     <Field label={`Mô tả (${form.moTa.length}/500)`}>
                         <textarea rows={3} maxLength={500} value={form.moTa} onChange={setField('moTa')}
@@ -285,7 +373,7 @@ export default function ProductForm({
                         />
                         <StagedVariants
                             variants={stagedVariants} setVariants={setStagedVariants}
-                            defaultGiaBan={form.giaBan} defaultGiaGoc={form.giaGoc}
+                            defaultGiaBan={form.giaBan}
                         />
                     </div>
                 ) : (
@@ -294,6 +382,12 @@ export default function ProductForm({
                             productId={productId}
                             fallbackSrc={current.urlAnh || ''}
                             onChanged={onChanged}
+                        />
+                        <SalePanel
+                            product={current}
+                            variants={variants}
+                            isAdmin
+                            onChanged={async () => { await loadVariants(); onChanged?.(); }}
                         />
                         <ProductVariants
                             product={current}

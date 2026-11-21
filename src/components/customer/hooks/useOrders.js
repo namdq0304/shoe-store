@@ -1,17 +1,78 @@
-import { useMemo } from 'react';
-import { useOrderStore } from '../../../store';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useAuthStore, useOrderStore } from '../../../store';
+import donHangApi from '../../../api/donHangApi';
+
+/** HOA_DON.trang_thai (backend HoaDonService) → nhãn hiển thị cho khách */
+export const ORDER_STATUS_LABEL = {
+  0: 'Chờ thanh toán',
+  1: 'Đã thanh toán',
+  2: 'Đang chuẩn bị',
+  3: 'Đang giao',
+  4: 'Giao thất bại',
+  5: 'Đã giao thành công',
+  6: 'Đã hủy',
+  7: 'Chờ xác nhận',
+};
+
+const pad = (n) => String(n).padStart(2, '0');
+const formatDate = (iso) => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return String(iso);
+  return `${pad(d.getHours())}:${pad(d.getMinutes())} - ${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
+};
+
+/** HoaDonResponse → shape mà OrderCard / OrderDetailModal đang dùng */
+export const mapServerOrder = (h) => ({
+  id: h.maHoaDon,
+  dbId: h.id,
+  items: (h.chiTiet || []).map((c) => ({
+    name: c.tenSanPham || 'Sản phẩm',
+    size: c.kichThuoc,
+    color: c.mauSac,
+    qty: c.soLuong,
+    price: Number(c.donGia) || 0,
+  })),
+  image: null,
+  date: formatDate(h.ngayTao),
+  total: Number(h.thanhTien) || 0,
+  recipientName: h.tenNguoiNhan,
+  phone: h.sdtNguoiNhan,
+  address: h.diaChiGiao,
+  note: h.ghiChu,
+  paymentMethod: h.phuongThucThanhToan,
+  trangThai: h.trangThai,
+  status: ORDER_STATUS_LABEL[h.trangThai] || 'Không rõ',
+  cancelReason: null,
+});
 
 /**
- * Hook useOrders kết nối trực tiếp với Zustand store useOrderStore.
- * Trạng thái đơn hàng giờ đây là Toàn Cục & tự động lưu vào localStorage khi đặt/hủy/sửa.
+ * Đơn hàng của khách đang đăng nhập — đọc từ backend (/api/don-hang/cua-toi).
+ * Bộ lọc trạng thái vẫn lưu ở useOrderStore.orderFilter.
  */
 export default function useOrders() {
-  const orders = useOrderStore((s) => s.orders);
+  const session = useAuthStore((s) => s.session);
   const orderFilter = useOrderStore((s) => s.orderFilter);
   const setOrderFilter = useOrderStore((s) => s.setOrderFilter);
-  const placeOrder = useOrderStore((s) => s.placeOrder);
-  const cancelOrder = useOrderStore((s) => s.cancelOrder);
-  const updateOrder = useOrderStore((s) => s.updateOrder);
+  const [orders, setOrders] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  const reload = useCallback(async () => {
+    if (!session) { setOrders([]); return; }
+    setLoading(true);
+    setError('');
+    try {
+      const list = await donHangApi.cuaToi();
+      setOrders((Array.isArray(list) ? list : []).map(mapServerOrder));
+    } catch (e) {
+      setError(e.message || 'Không tải được danh sách đơn hàng');
+    } finally {
+      setLoading(false);
+    }
+  }, [session]);
+
+  useEffect(() => { reload(); }, [reload]);
 
   const filteredOrders = useMemo(() => {
     return orders.filter((o) => {
@@ -21,13 +82,11 @@ export default function useOrders() {
     });
   }, [orders, orderFilter]);
 
-  return {
-    orders,
-    filteredOrders,
-    orderFilter,
-    setOrderFilter,
-    placeOrder,
-    cancelOrder,
-    updateOrder,
+  /** Khách hủy đơn (chỉ khi còn "Chờ xác nhận"). Ném lỗi nếu backend từ chối. */
+  const cancelOrder = async (order, reason) => {
+    await donHangApi.huy(order.dbId, reason);
+    await reload();
   };
+
+  return { orders, filteredOrders, orderFilter, setOrderFilter, cancelOrder, reload, loading, error };
 }

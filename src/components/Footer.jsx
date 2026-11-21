@@ -335,7 +335,6 @@ export default function Footer({ onSelectTab, onSelectBrand, onOpenSizeChart }) 
             <div className="grid grid-cols-3 gap-2">
               {[
                 { name: 'VietQR', badge: 'QR' },
-                { name: 'MoMo', badge: 'Ví' },
                 { name: 'VNPay', badge: 'QR' },
                 { name: 'Visa', badge: 'Thẻ' },
                 { name: 'Master', badge: 'Thẻ' },

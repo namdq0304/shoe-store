@@ -21,6 +21,9 @@ export default function useProductFilters(products = INITIAL_PRODUCTS) {
   const setSelectedCategory = useProductFilterStore((s) => s.setSelectedCategory);
   const selectedMaterial = useProductFilterStore((s) => s.selectedMaterial);
   const setSelectedMaterial = useProductFilterStore((s) => s.setSelectedMaterial);
+  const selectedGiaTri = useProductFilterStore((s) => s.selectedGiaTri);
+  const toggleGiaTri = useProductFilterStore((s) => s.toggleGiaTri);
+  const setSelectedGiaTri = useProductFilterStore((s) => s.setSelectedGiaTri);
   const onlySale = useProductFilterStore((s) => s.onlySale);
   const setOnlySale = useProductFilterStore((s) => s.setOnlySale);
   const sortBy = useProductFilterStore((s) => s.sortBy);
@@ -71,6 +74,9 @@ export default function useProductFilters(products = INITIAL_PRODUCTS) {
     setSelectedCategory,
     selectedMaterial,
     setSelectedMaterial,
+    selectedGiaTri,
+    toggleGiaTri,
+    setSelectedGiaTri,
     onlySale,
     setOnlySale,
     sortBy,

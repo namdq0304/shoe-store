@@ -7,7 +7,14 @@ import { GENDERS, SORT_OPTIONS } from '../constants';
 import {normalizeProduct} from "./HomeView.jsx";
 
 // Điều chỉnh các map này cho khớp constants/DB của bạn
-const GENDER_TO_API = { nam: 0, nu: 1 };          // 'tre-em' backend chưa hỗ trợ
+// Khớp SAN_PHAM.gioi_tinh: 0 nam, 1 nữ, 2 unisex (hiện cả khi lọc nam/nữ), 3 trẻ em
+const GENDER_TO_API = { nam: 0, nu: 1, 'tre-em': 3 };
+// Khớp PRICE_RANGES trong constants
+const PRICE_TO_API = {
+    'under-2m': { max: 1999999 },
+    '2m-4m':    { min: 2000000, max: 4000000 },
+    'over-4m':  { min: 4000001 },
+};
 const SORT_TO_API = {
     newest:       'newest',
     'price-asc':  'price_asc',
@@ -34,7 +41,10 @@ const toBrandIds = (selectedBrands = [], brands = []) => {
 export function buildProductParams({
                                        selectedGender, selectedCategory, selectedBrands = [], selectedMaterial,
                                        onlySale, searchQuery, sortBy, brands = [],
+                                       selectedGiaTri = [],
+                                       selectedSize, priceRange,
                                    }) {
+    const price = PRICE_TO_API[priceRange] || {};
     const brandIds = toBrandIds(selectedBrands, brands);
     return {
         q:            searchQuery?.trim() || '',
@@ -43,6 +53,11 @@ export function buildProductParams({
         // Gửi toàn bộ mảng id — serialize thành ?thuongHieuId=1&thuongHieuId=2
         thuongHieuId: brandIds.length > 0 ? brandIds : null,
         chatLieuId:   selectedMaterial   ?? null,
+        kichThuocId:  selectedSize       ?? null,
+        minPrice:     price.min ?? null,
+        maxPrice:     price.max ?? null,
+        // Thuộc tính theo môn: ?giaTriId=3&giaTriId=9 (cùng thuộc tính = HOẶC, khác thuộc tính = VÀ)
+        giaTriId:     selectedGiaTri.length > 0 ? selectedGiaTri.map((g) => g.id) : null,
         onSale:       !!onlySale,
         sort:         SORT_TO_API[sortBy] ?? 'newest',
     };
@@ -111,6 +126,9 @@ export default function CatalogView({ filters, menuData, onSelectProduct }) {
             onRemove: () => setSelectedMaterial(null),
         });
     }
+    (filters.selectedGiaTri || []).forEach((g) =>
+        chips.push({ key: `gt-${g.id}`, label: g.label, onRemove: () => filters.toggleGiaTri(g) })
+    );
     if (onlySale) chips.push({ key: 'sale', label: 'Đang sale', onRemove: () => setOnlySale(false) });
     if (searchQuery.trim()) chips.push({ key: 'q', label: `“${searchQuery}”`, onRemove: () => setSearchQuery('') });
 

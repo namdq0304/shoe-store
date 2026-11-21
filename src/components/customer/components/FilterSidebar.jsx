@@ -1,14 +1,42 @@
-import { BRANDS, SIZES, PRICE_RANGES, CATEGORIES } from '../constants';
+import { useEffect, useState } from 'react';
+import { PRICE_RANGES, CATEGORY_ICONS } from '../constants';
+import thuocTinhApi from '../../../api/thuocTinhApi';
+import kichThuocApi from '../../../api/kichThuocApi';
 
-export default function FilterSidebar({ filters ,categories ,brands}) {
+export default function FilterSidebar({ filters, categories, brands, materials = [] }) {
     const {
         selectedBrands, setSelectedBrands,
         selectedSize, setSelectedSize,
         priceRange, setPriceRange,
         selectedCategory, setSelectedCategory,
+        selectedMaterial, setSelectedMaterial,
         onlySale, setOnlySale,
+        selectedGiaTri = [], toggleGiaTri,
         resetFilters,
     } = filters;
+
+    // Thuộc tính dùng để lọc của môn đang chọn (+ thuộc tính dùng chung như cổ giày, form chân).
+    // Chưa chọn môn → chỉ thuộc tính dùng chung.
+    const [thuocTinhs, setThuocTinhs] = useState([]);
+    const catId = Number(selectedCategory);
+    const validCat = Number.isInteger(catId) && catId > 0;
+    useEffect(() => {
+        let alive = true;
+        thuocTinhApi.getByDanhMuc(validCat ? catId : null, { chiLoc: true })
+            .then((res) => { if (alive) setThuocTinhs(Array.isArray(res) ? res.filter((t) => t.giaTris?.length) : []); })
+            .catch(() => { if (alive) setThuocTinhs([]); });
+        return () => { alive = false; };
+    }, [catId, validCat]);
+    const isOn = (id) => selectedGiaTri.some((g) => g.id === id);
+
+    // Size lấy từ DB (KICH_THUOC), sắp theo số; lọc theo id
+    const [sizes, setSizes] = useState([]);
+    useEffect(() => {
+        kichThuocApi.getAll()
+            .then((res) => setSizes((Array.isArray(res) ? res : [])
+                .sort((a, b) => parseFloat(a.tenKichThuoc) - parseFloat(b.tenKichThuoc))))
+            .catch(() => setSizes([]));
+    }, []);
 
     const toggleBrand = (b, checked) => {
         setSelectedBrands(checked ? [...selectedBrands, b] : selectedBrands.filter((x) => x !== b));
@@ -30,18 +58,44 @@ export default function FilterSidebar({ filters ,categories ,brands}) {
             </label>
 
             <div>
-                <label className="text-xs font-bold text-slate-600 block mb-2">Loại Giày</label>
+                <label className="text-xs font-bold text-slate-600 block mb-2">Môn Thể Thao</label>
                 <label className={labelCls}>
                     <input type="radio" name="store-category" checked={!selectedCategory} onChange={() => setSelectedCategory(null)} className="accent-indigo-600" />
-                    <span>Tất cả loại</span>
+                    <span>Tất cả môn</span>
                 </label>
                 {categories.map((c) => (
                     <label key={c.id} className={labelCls}>
                         <input type="radio" name="store-category" checked={selectedCategory === c.id} onChange={() => setSelectedCategory(c.id)} className="accent-indigo-600" />
-                        <span>{c.tenDanhMuc}</span>
+                        <span>{CATEGORY_ICONS[c.maDanhMuc] ? `${CATEGORY_ICONS[c.maDanhMuc]} ` : ''}{c.tenDanhMuc}</span>
                     </label>
                 ))}
             </div>
+
+            {/* Thuộc tính theo môn: loại đinh, mặt đường, độ đệm, cổ giày... */}
+            {thuocTinhs.map((t) => (
+                <div key={t.id}>
+                    <label className="text-xs font-bold text-slate-600 block mb-2">{t.tenThuocTinh}</label>
+                    <div className="flex flex-wrap gap-1.5">
+                        {t.giaTris.map((g) => {
+                            const on = isOn(g.id);
+                            return (
+                                <button
+                                    key={g.id}
+                                    type="button"
+                                    title={g.moTa || ''}
+                                    aria-pressed={on}
+                                    onClick={() => toggleGiaTri({ id: g.id, thuocTinhId: t.id, label: g.giaTri })}
+                                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border text-left transition ${
+                                        on ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-indigo-400'
+                                    }`}
+                                >
+                                    {g.giaTri}
+                                </button>
+                            );
+                        })}
+                    </div>
+                </div>
+            ))}
 
             <div>
                 <label className="text-xs font-bold text-slate-600 block mb-2">Thương Hiệu</label>
@@ -70,19 +124,35 @@ export default function FilterSidebar({ filters ,categories ,brands}) {
             <div>
                 <label className="text-xs font-bold text-slate-600 block mb-2">Kích Cỡ Giày (EU)</label>
                 <div className="grid grid-cols-3 gap-1.5">
-                    {SIZES.map((s) => (
+                    {sizes.map((s) => (
                         <button
-                            key={s}
-                            onClick={() => setSelectedSize(selectedSize === s ? null : s)}
+                            key={s.id}
+                            type="button"
+                            aria-pressed={selectedSize === s.id}
+                            onClick={() => setSelectedSize(selectedSize === s.id ? null : s.id)}
                             className={`py-1.5 rounded-lg text-xs font-bold border transition ${
-                                selectedSize === s ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-indigo-400'
+                                selectedSize === s.id ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-indigo-400'
                             }`}
                         >
-                            {s}
+                            {s.tenKichThuoc}
                         </button>
                     ))}
                 </div>
             </div>
+
+            {materials.length > 0 && (
+                <div>
+                    <label className="text-xs font-bold text-slate-600 block mb-2">Chất Liệu</label>
+                    <select
+                        value={selectedMaterial ?? ''}
+                        onChange={(e) => setSelectedMaterial(e.target.value ? Number(e.target.value) : null)}
+                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-700 focus:outline-none focus:border-indigo-400"
+                    >
+                        <option value="">Tất cả chất liệu</option>
+                        {materials.map((m) => <option key={m.id} value={m.id}>{m.tenChatLieu}</option>)}
+                    </select>
+                </div>
+            )}
 
             <div>
                 <label className="text-xs font-bold text-slate-600 block mb-2">Khoảng Giá</label>

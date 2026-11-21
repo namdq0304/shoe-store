@@ -3,6 +3,7 @@ import axios from 'axios';
 import { formatVND, toSrc } from '../utils';
 import ImageSlider from './ImageSlider';
 import HtmlContent from './HtmlContent';
+import SportSpecs from './SportSpecs';
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api';
 
@@ -189,6 +190,8 @@ export default function CustomerProductDetail({ product, onClose, onAddToCart, o
                 <span className="text-base text-slate-400 line-through">{formatVND(displayOriginal)}</span>
               )}
             </div>
+
+            <SportSpecs product={product} />
 
             {/* Loading skeleton */}
             {loading && (

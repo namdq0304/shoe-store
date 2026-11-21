@@ -141,7 +141,7 @@ export const INITIAL_ORDERS = [
     time: "Hôm qua",
     itemsSummary: "1x Nike Air Force 1 '07 (Sz 38)",
     total: 2650000,
-    payment: "Ví MoMo",
+    payment: "Thanh toán qua VNPay",
     status: "completed"
   }
 ];

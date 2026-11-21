@@ -77,6 +77,7 @@ axiosClient.interceptors.response.use(
     const isAuthEndpoint = [
       '/auth/login', '/auth/admin/login', '/auth/customer/login',
       '/auth/refresh', '/auth/customer/register', '/auth/customer/google',
+      '/auth/customer/forgot-password', '/auth/customer/reset-password',
     ].some((u) => requestUrl.includes(u));
 
     // ── 401 và 403: thử refresh token ─────────────────────────────────────────

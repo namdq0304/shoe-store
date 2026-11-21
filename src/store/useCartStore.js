@@ -30,7 +30,11 @@ const mapServerItem = (r) => ({
         name: r.tenSanPham,
         image: r.urlAnh,
         price: Number(r.donGia),
+        // Giá gạch ngang hiện tại (nếu đang giảm giá)
+        originalPrice: r.giaGoc != null ? Number(r.giaGoc) : null,
     },
+    // Giá lúc thêm vào giỏ — khác giá hiện tại → hiện "giá đã thay đổi"
+    priceWhenAdded: r.giaLucThem != null ? Number(r.giaLucThem) : null,
     size: r.kichThuoc,
     color: r.mauSac,
     qty: r.soLuong,

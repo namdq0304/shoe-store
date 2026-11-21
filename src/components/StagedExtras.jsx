@@ -88,11 +88,11 @@ export function StagedImages({ images, setImages, mainId, setMainId }) {
 
 /* ════════════════ Biến thể chờ lưu ════════════════ */
 /**
- * Mỗi phần tử: { key, mauSacId, tenMau, maHex, giaNhap, giaBan, giaGoc,
+ * Mỗi phần tử: { key, mauSacId, tenMau, maHex, giaNhap, giaBan,
  *               items: [{ kichThuocId, tenKichThuoc, soLuong }] }
  * (một màu + nhiều size, khớp với chiTietSanPhamApi.createBulk)
  */
-export function StagedVariants({ variants, setVariants, defaultGiaBan, defaultGiaGoc }) {
+export function StagedVariants({ variants, setVariants, defaultGiaBan }) {
     const [showAdd, setShowAdd] = useState(false);
 
     return (
@@ -113,7 +113,6 @@ export function StagedVariants({ variants, setVariants, defaultGiaBan, defaultGi
                 <StagedVariantForm
                     existing={variants}
                     defaultGiaBan={defaultGiaBan}
-                    defaultGiaGoc={defaultGiaGoc}
                     onCancel={() => setShowAdd(false)}
                     onAdd={(v) => { setVariants([...variants, v]); setShowAdd(false); }}
                 />
@@ -126,14 +125,13 @@ export function StagedVariants({ variants, setVariants, defaultGiaBan, defaultGi
                         <th className="px-3 py-2">Màu</th>
                         <th className="px-3 py-2">Size × SL</th>
                         <th className="px-3 py-2 text-right">Giá bán</th>
-                        <th className="px-3 py-2 text-right">Giá gốc</th>
                         <th className="px-3 py-2 text-right">Giá nhập</th>
                         <th className="px-3 py-2 text-center">Xóa</th>
                     </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200">
                     {variants.length === 0 && (
-                        <tr><td colSpan={6} className="px-3 py-4 text-center text-slate-500">Chưa có biến thể nào (có thể thêm sau).</td></tr>
+                        <tr><td colSpan={5} className="px-3 py-4 text-center text-slate-500">Chưa có biến thể nào (có thể thêm sau).</td></tr>
                     )}
                     {variants.map((v) => (
                         <tr key={v.key}>
@@ -152,7 +150,6 @@ export function StagedVariants({ variants, setVariants, defaultGiaBan, defaultGi
                                 </div>
                             </td>
                             <td className="px-3 py-2 text-right text-slate-700">{v.giaBan != null ? fmt(v.giaBan) : <span className="text-slate-400">theo SP</span>}</td>
-                            <td className="px-3 py-2 text-right text-slate-700">{v.giaGoc != null ? fmt(v.giaGoc) : <span className="text-slate-400">theo SP</span>}</td>
                             <td className="px-3 py-2 text-right text-slate-700">{fmt(v.giaNhap)}</td>
                             <td className="px-3 py-2 text-center">
                                 <button type="button" onClick={() => setVariants(variants.filter((x) => x.key !== v.key))}
@@ -168,11 +165,11 @@ export function StagedVariants({ variants, setVariants, defaultGiaBan, defaultGi
     );
 }
 
-function StagedVariantForm({ existing, defaultGiaBan, defaultGiaGoc, onCancel, onAdd }) {
+function StagedVariantForm({ existing, defaultGiaBan, onCancel, onAdd }) {
     const [colors, setColors] = useState([]);
     const [sizes, setSizes] = useState([]);
     const [mauId, setMauId] = useState('');
-    const [price, setPrice] = useState({ giaBan: '', giaGoc: '', giaNhap: '' });
+    const [price, setPrice] = useState({ giaBan: '', giaNhap: '' });
     const [qtyBySize, setQtyBySize] = useState({});
     const [error, setError] = useState('');
 
@@ -207,9 +204,12 @@ function StagedVariantForm({ existing, defaultGiaBan, defaultGiaGoc, onCancel, o
                 soLuong: qty,
             });
         }
-        const giaBan = toNum(price.giaBan), giaGoc = toNum(price.giaGoc), giaNhap = toNum(price.giaNhap);
-        if ([giaBan, giaGoc, giaNhap].some(badNum)) return setError('Giá không hợp lệ!');
+        const giaBan = toNum(price.giaBan), giaNhap = toNum(price.giaNhap);
+        if ([giaBan, giaNhap].some(badNum)) return setError('Giá không hợp lệ!');
         if (giaNhap === null) return setError('Vui lòng nhập giá nhập!');
+        const banThucTe = giaBan ?? toNum(defaultGiaBan);
+        if (banThucTe == null || banThucTe <= 0) return setError('Vui lòng nhập giá bán (hoặc giá bán mặc định của sản phẩm)!');
+        if (giaNhap > banThucTe) return setError('Giá nhập không được lớn hơn giá bán!');
 
         const color = colors.find((c) => String(c.id) === String(mauId));
         onAdd({
@@ -217,7 +217,7 @@ function StagedVariantForm({ existing, defaultGiaBan, defaultGiaGoc, onCancel, o
             mauSacId: Number(mauId),
             tenMau: color?.tenMau,
             maHex: color?.maHex,
-            giaNhap, giaBan, giaGoc, items,
+            giaNhap, giaBan, items,
         });
     };
 
@@ -245,8 +245,7 @@ function StagedVariantForm({ existing, defaultGiaBan, defaultGiaGoc, onCancel, o
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 {priceField('giaNhap', 'Giá nhập (₫) *', '2000000')}
-                {priceField('giaBan', 'Giá bán (trống = theo SP)', String(defaultGiaBan ?? ''))}
-                {priceField('giaGoc', 'Giá gốc (trống = theo SP)', String(defaultGiaGoc ?? ''))}
+                {priceField('giaBan', 'Giá bán (trống = giá mặc định)', String(defaultGiaBan ?? ''))}
             </div>
 
             <div>

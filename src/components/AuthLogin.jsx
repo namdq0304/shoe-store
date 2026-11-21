@@ -31,8 +31,26 @@ export default function AuthLogin() {
 
   const [mode, setMode] = useState(
     new URLSearchParams(location.search).get('mode') === 'register' ? 'register' : 'login'
-  ); // 'login' | 'register'
+  ); // 'login' | 'register' | 'forgot'
   const [regErrors, setRegErrors] = useState({});
+
+  // OTP đăng ký
+  const [regOtpSent, setRegOtpSent] = useState(false);
+  const [regOtp, setRegOtp]         = useState('');
+  // Quên mật khẩu: step 1 = nhập email, step 2 = nhập OTP + mật khẩu mới
+  const [fpStep, setFpStep]         = useState(1);
+  const [fpEmail, setFpEmail]       = useState('');
+  const [fpOtp, setFpOtp]           = useState('');
+  const [fpPassword, setFpPassword] = useState('');
+  const [fpConfirm, setFpConfirm]   = useState('');
+  const [fpErrors, setFpErrors]     = useState({});
+  // Đếm ngược "Gửi lại mã" (dùng chung cho đăng ký & quên mật khẩu)
+  const [cooldown, setCooldown]     = useState(0);
+  useEffect(() => {
+    if (cooldown <= 0) return undefined;
+    const t = setTimeout(() => setCooldown((c) => c - 1), 1000);
+    return () => clearTimeout(t);
+  }, [cooldown]);
 
   // Form đăng nhập
   const [email, setEmail]               = useState('');
@@ -120,19 +138,102 @@ export default function AuthLogin() {
     if (regPhone.trim() && !SDT_REGEX.test(regPhone.trim())) er.sdt = 'SĐT gồm 10 số, bắt đầu bằng 0!';
     if (regPassword.length < 6) er.password = 'Mật khẩu ít nhất 6 ký tự!';
     if (regPassword !== regConfirm) er.confirm = 'Mật khẩu xác nhận không khớp!';
+    if (regOtpSent && !/^\d{6}$/.test(regOtp.trim())) er.otp = 'Mã OTP gồm 6 chữ số!';
     setRegErrors(er);
     if (Object.keys(er).length) return;
 
+    const payload = {
+      hoTen: regHoTen.trim(), email: regEmail.trim(),
+      sdt: regPhone.trim(), password: regPassword,
+    };
     setLoading(true);
     try {
-      const res = await authApi.registerCustomer({
-        hoTen: regHoTen.trim(), email: regEmail.trim(),
-        sdt: regPhone.trim(), password: regPassword,
-      });
+      if (!regOtpSent) {
+        // Bước 1: gửi OTP về email
+        const res = await authApi.registerSendOtp(payload);
+        setRegOtpSent(true);
+        setRegOtp('');
+        setCooldown(res?.choGuiLaiGiay || 60);
+        setSuccessMessage(res?.message || 'Đã gửi mã OTP tới email của bạn!');
+        return;
+      }
+      // Bước 2: xác thực OTP + tạo tài khoản
+      const res = await authApi.registerCustomer({ ...payload, otp: regOtp.trim() });
       await hoanTatDangNhap(res, res.message || 'Đăng ký thành công!');
     } catch (err) {
       if (err?.data?.errors) setRegErrors(err.data.errors);
       setErrorMessage(err.message || 'Đăng ký thất bại, vui lòng thử lại!');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const resendRegisterOtp = async () => {
+    if (cooldown > 0 || loading) return;
+    clearMessages();
+    setLoading(true);
+    try {
+      const res = await authApi.registerSendOtp({
+        hoTen: regHoTen.trim(), email: regEmail.trim(), sdt: regPhone.trim(), password: regPassword,
+      });
+      setCooldown(res?.choGuiLaiGiay || 60);
+      setSuccessMessage(res?.message || 'Đã gửi lại mã OTP!');
+    } catch (err) {
+      setErrorMessage(err.message || 'Không gửi lại được mã!');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // ── Quên mật khẩu ─────────────────────────────────────────────────────────
+  const openForgot = () => {
+    clearMessages();
+    setFpErrors({});
+    setFpStep(1);
+    setFpEmail(email.trim());
+    setFpOtp(''); setFpPassword(''); setFpConfirm('');
+    setCooldown(0); // đếm ngược đăng ký không áp cho quên mật khẩu (backend tự chặn theo từng loại)
+    setMode('forgot');
+  };
+
+  const sendForgotOtp = async (e) => {
+    e?.preventDefault();
+    clearMessages();
+    if (!EMAIL_REGEX.test(fpEmail.trim())) { setFpErrors({ email: 'Email không đúng định dạng!' }); return; }
+    if (cooldown > 0) return;
+    setFpErrors({});
+    setLoading(true);
+    try {
+      const res = await authApi.forgotPasswordOtp(fpEmail.trim());
+      setFpStep(2);
+      setCooldown(res?.choGuiLaiGiay || 60);
+      setSuccessMessage(res?.message || 'Đã gửi mã OTP!');
+    } catch (err) {
+      setErrorMessage(err.message || 'Không gửi được mã OTP!');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResetPassword = async (e) => {
+    e.preventDefault();
+    clearMessages();
+    const er = {};
+    if (!/^\d{6}$/.test(fpOtp.trim())) er.otp = 'Mã OTP gồm 6 chữ số!';
+    if (fpPassword.length < 6) er.matKhauMoi = 'Mật khẩu ít nhất 6 ký tự!';
+    if (fpPassword !== fpConfirm) er.confirm = 'Mật khẩu xác nhận không khớp!';
+    setFpErrors(er);
+    if (Object.keys(er).length) return;
+    setLoading(true);
+    try {
+      const res = await authApi.resetPassword({ email: fpEmail.trim(), otp: fpOtp.trim(), matKhauMoi: fpPassword });
+      setEmail(fpEmail.trim());
+      setPassword('');
+      setMode('login');
+      setSuccessMessage(res?.message || 'Đặt lại mật khẩu thành công! Vui lòng đăng nhập.');
+    } catch (err) {
+      if (err?.data?.errors) setFpErrors(err.data.errors);
+      setErrorMessage(err.message || 'Đặt lại mật khẩu thất bại!');
     } finally {
       setLoading(false);
     }
@@ -154,7 +255,15 @@ export default function AuthLogin() {
 
   const loiO = (k) => regErrors[k] && <p className="mt-1 text-[11px] text-red-600">{regErrors[k]}</p>;
   const vien = (k) => (regErrors[k] ? 'border-red-400' : 'border-slate-200');
-  const suaO = (k, setter) => (e) => { setter(e.target.value); if (regErrors[k]) setRegErrors((x) => ({ ...x, [k]: undefined })); };
+  const suaO = (k, setter) => (e) => {
+    setter(e.target.value);
+    if (regErrors[k]) setRegErrors((x) => ({ ...x, [k]: undefined }));
+    // Đổi email / thông tin sau khi đã gửi OTP → phải gửi lại mã cho thông tin mới
+    if (k === 'email' && regOtpSent) { setRegOtpSent(false); setRegOtp(''); }
+  };
+  const fpLoi = (k) => fpErrors[k] && <p className="mt-1 text-[11px] text-red-600">{fpErrors[k]}</p>;
+  const fpVien = (k) => (fpErrors[k] ? 'border-red-400' : 'border-slate-200');
+  const otpInputCls = 'w-full bg-white border rounded-xl px-4 py-3 text-center text-lg font-black tracking-[0.5em] text-slate-900 placeholder-slate-300 focus:outline-none focus:border-[#c6f500] focus:ring-1 focus:ring-[#c6f500] transition';
 
   const khoiGoogle = (
     <div className="pt-1 space-y-3">
@@ -199,7 +308,7 @@ export default function AuthLogin() {
               ⚡ Tài Khoản Khách Hàng
             </div>
             <h1 className="text-2xl font-black uppercase tracking-tight text-slate-900">
-              {mode === 'login' ? 'Đăng Nhập' : 'Đăng Ký'} <span className="text-lime-700">VibeFlow</span>
+              {mode === 'login' ? 'Đăng Nhập' : mode === 'register' ? 'Đăng Ký' : 'Quên Mật Khẩu'} <span className="text-lime-700">VibeFlow</span>
             </h1>
             {from !== '/' && (
               <p className="mt-2 text-xs text-slate-500">Đăng nhập để tiếp tục — xong sẽ quay lại trang bạn đang xem.</p>
@@ -207,7 +316,7 @@ export default function AuthLogin() {
           </div>
 
           {/* Sub-tabs */}
-          <div className="flex border-b border-slate-200 mb-5 text-xs font-bold">
+          {mode !== 'forgot' && <div className="flex border-b border-slate-200 mb-5 text-xs font-bold">
             {['login', 'register'].map((m) => (
               <button
                 key={m}
@@ -220,7 +329,7 @@ export default function AuthLogin() {
                 {m === 'login' ? 'Đăng Nhập' : 'Đăng Ký Thành Viên'}
               </button>
             ))}
-          </div>
+          </div>}
 
           {/* Alerts */}
           {errorMessage && (
@@ -261,6 +370,11 @@ export default function AuthLogin() {
                       ? <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l18 18" /></svg>
                       : <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
                     }
+                  </button>
+                </div>
+                <div className="mt-1.5 text-right">
+                  <button type="button" onClick={openForgot} className="text-[11px] font-bold text-lime-700 hover:underline">
+                    Quên mật khẩu?
                   </button>
                 </div>
               </div>
@@ -321,11 +435,102 @@ export default function AuthLogin() {
                 <input type="checkbox" checked={showRegPassword} onChange={(e) => setShowRegPassword(e.target.checked)} className="w-3.5 h-3.5 rounded bg-white border-slate-300 accent-[#c6f500]" />
                 <span>Hiện mật khẩu</span>
               </label>
+
+              {regOtpSent && (
+                <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+                  <label htmlFor="reg-otp" className="block text-xs font-bold text-slate-700 uppercase">
+                    Mã OTP gửi tới <span className="normal-case text-lime-700">{regEmail.trim()}</span>
+                  </label>
+                  <input id="reg-otp" type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6}
+                    value={regOtp} onChange={(e) => { setRegOtp(e.target.value.replace(/\D/g, '')); if (regErrors.otp) setRegErrors((x) => ({ ...x, otp: undefined })); }}
+                    placeholder="••••••" className={`${otpInputCls} ${vien('otp')}`} />
+                  {loiO('otp')}
+                  <div className="flex items-center justify-between text-[11px]">
+                    <button type="button" onClick={() => { setRegOtpSent(false); setRegOtp(''); clearMessages(); }} className="text-slate-500 hover:text-slate-800">
+                      ← Sửa thông tin
+                    </button>
+                    <button type="button" onClick={resendRegisterOtp} disabled={cooldown > 0 || loading}
+                      className="font-bold text-lime-700 hover:underline disabled:text-slate-400 disabled:no-underline">
+                      {cooldown > 0 ? `Gửi lại mã sau ${cooldown}s` : 'Gửi lại mã'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <button type="submit" disabled={loading} className="w-full py-3.5 bg-[#c6f500] hover:bg-[#b0dc00] text-black font-black uppercase text-xs tracking-wider rounded-xl transition flex items-center justify-center disabled:opacity-50">
-                {loading ? 'Đang tạo tài khoản...' : 'Đăng Ký Ngay ➔'}
+                {loading
+                  ? (regOtpSent ? 'Đang tạo tài khoản...' : 'Đang gửi mã OTP...')
+                  : (regOtpSent ? 'Xác Nhận & Tạo Tài Khoản ➔' : 'Gửi Mã Xác Thực Email ➔')}
               </button>
+              {!regOtpSent && <p className="text-center text-[11px] text-slate-500">Chúng tôi sẽ gửi mã OTP 6 số tới email để xác thực.</p>}
               {khoiGoogle}
             </form>
+          )}
+
+          {/* ── Form Quên Mật Khẩu ── */}
+          {mode === 'forgot' && (
+            <div className="space-y-4">
+              {fpStep === 1 ? (
+                <form onSubmit={sendForgotOtp} className="space-y-4" noValidate>
+                  <p className="text-xs text-slate-500">Nhập email đã đăng ký. Chúng tôi sẽ gửi mã OTP để bạn đặt lại mật khẩu.</p>
+                  <div>
+                    <label htmlFor="fp-email" className="block text-xs font-bold text-slate-700 uppercase mb-1.5">Email</label>
+                    <input id="fp-email" type="email" value={fpEmail} autoComplete="email" maxLength={100}
+                      onChange={(e) => { setFpEmail(e.target.value); setFpErrors({}); }} placeholder="email@example.com"
+                      className={`w-full bg-white border ${fpVien('email')} rounded-xl px-4 py-3 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#c6f500] focus:ring-1 focus:ring-[#c6f500] transition`} />
+                    {fpLoi('email')}
+                  </div>
+                  <button type="submit" disabled={loading || cooldown > 0} className="w-full py-3.5 bg-[#c6f500] hover:bg-[#b0dc00] text-black font-black uppercase text-xs tracking-wider rounded-xl transition disabled:opacity-50">
+                    {loading ? 'Đang gửi mã...' : cooldown > 0 ? `Gửi lại sau ${cooldown}s` : 'Gửi Mã OTP ➔'}
+                  </button>
+                </form>
+              ) : (
+                <form onSubmit={handleResetPassword} className="space-y-3" noValidate>
+                  <div>
+                    <label htmlFor="fp-otp" className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                      Mã OTP gửi tới <span className="normal-case text-lime-700">{fpEmail.trim()}</span>
+                    </label>
+                    <input id="fp-otp" type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6}
+                      value={fpOtp} onChange={(e) => { setFpOtp(e.target.value.replace(/\D/g, '')); setFpErrors((x) => ({ ...x, otp: undefined })); }}
+                      placeholder="••••••" className={`${otpInputCls} ${fpVien('otp')}`} />
+                    {fpLoi('otp')}
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label htmlFor="fp-pass" className="block text-xs font-bold text-slate-700 uppercase mb-1">Mật khẩu mới</label>
+                      <input id="fp-pass" type={showRegPassword ? 'text' : 'password'} value={fpPassword} autoComplete="new-password"
+                        onChange={(e) => { setFpPassword(e.target.value); setFpErrors((x) => ({ ...x, matKhauMoi: undefined })); }} placeholder="Ít nhất 6 ký tự"
+                        className={`w-full bg-white border ${fpVien('matKhauMoi')} rounded-xl px-3 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#c6f500] transition`} />
+                      {fpLoi('matKhauMoi')}
+                    </div>
+                    <div>
+                      <label htmlFor="fp-confirm" className="block text-xs font-bold text-slate-700 uppercase mb-1">Xác nhận</label>
+                      <input id="fp-confirm" type={showRegPassword ? 'text' : 'password'} value={fpConfirm} autoComplete="new-password"
+                        onChange={(e) => { setFpConfirm(e.target.value); setFpErrors((x) => ({ ...x, confirm: undefined })); }} placeholder="Nhập lại mật khẩu"
+                        className={`w-full bg-white border ${fpVien('confirm')} rounded-xl px-3 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#c6f500] transition`} />
+                      {fpLoi('confirm')}
+                    </div>
+                  </div>
+                  <label className="flex items-center space-x-2 text-xs text-slate-500 cursor-pointer">
+                    <input type="checkbox" checked={showRegPassword} onChange={(e) => setShowRegPassword(e.target.checked)} className="w-3.5 h-3.5 rounded bg-white border-slate-300 accent-[#c6f500]" />
+                    <span>Hiện mật khẩu</span>
+                  </label>
+                  <button type="submit" disabled={loading} className="w-full py-3.5 bg-[#c6f500] hover:bg-[#b0dc00] text-black font-black uppercase text-xs tracking-wider rounded-xl transition disabled:opacity-50">
+                    {loading ? 'Đang xử lý...' : 'Đặt Lại Mật Khẩu ➔'}
+                  </button>
+                  <div className="flex items-center justify-between text-[11px]">
+                    <button type="button" onClick={() => { setFpStep(1); clearMessages(); }} className="text-slate-500 hover:text-slate-800">← Đổi email</button>
+                    <button type="button" onClick={() => sendForgotOtp()} disabled={cooldown > 0 || loading}
+                      className="font-bold text-lime-700 hover:underline disabled:text-slate-400 disabled:no-underline">
+                      {cooldown > 0 ? `Gửi lại mã sau ${cooldown}s` : 'Gửi lại mã'}
+                    </button>
+                  </div>
+                </form>
+              )}
+              <button type="button" onClick={() => { setMode('login'); clearMessages(); }} className="w-full text-center text-xs font-bold text-slate-600 hover:text-slate-900">
+                ← Quay lại đăng nhập
+              </button>
+            </div>
           )}
 
           <Link to={from} className="mt-5 block text-center text-xs text-slate-500 hover:text-slate-800 transition">

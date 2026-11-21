@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import axiosClient from '../api/axiosClient';
 import Pagination from './Pagination';
+import AdminThuocTinh from './AdminThuocTinh';
 // ── Cấu hình 6 thuộc tính ─────────────────────────────────────────────────────
 const ATTRIBUTE_CONFIG = [
   {
@@ -30,8 +31,15 @@ const ATTRIBUTE_CONFIG = [
     endpoint: '/danh-muc',
     nameField: 'tenDanhMuc',
     codeField: 'maDanhMuc',
-    namePlaceholder: 'Giày thể thao, Giày da...',
-    codePlaceholder: 'GIAY_THE_THAO...',
+    namePlaceholder: 'Giày bóng đá, Giày chạy bộ...',
+    codePlaceholder: 'BONG_DA, CHAY_BO...',
+  },
+  {
+    // Màn riêng: thuộc tính theo môn (loại đinh, mặt đường, độ đệm...) + giá trị
+    key: 'thuoc-tinh-mon',
+    label: 'Thuộc Tính Theo Môn',
+    icon: '🏅',
+    custom: true,
   },
   {
     key: 'kich-thuoc',
@@ -101,6 +109,22 @@ function AttributeTable({ config, isAdmin }) {
   const [formName, setFormName] = useState('');
   const [formCode, setFormCode] = useState('');
   const [formMoTa, setFormMoTa] = useState('');
+
+  // Trường chọn phụ (vd loại đế → môn áp dụng)
+  const sel = config.select || null;
+  const [formSelect, setFormSelect] = useState('');
+  const [selectOptions, setSelectOptions] = useState([]);
+  useEffect(() => {
+    if (!sel) return;
+    let alive = true;
+    axiosClient.get(sel.endpoint)
+      .then((res) => { if (alive) setSelectOptions(Array.isArray(res) ? res : []); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [sel?.endpoint]);
+  const selectName = (id) =>
+    id == null || id === '' ? (sel?.emptyLabel || '—')
+      : (selectOptions.find((o) => String(o.id) === String(id))?.[sel.optionName] ?? `#${id}`);
   const [formError, setFormError] = useState('');
   const [saving, setSaving]     = useState(false);
 
@@ -130,7 +154,7 @@ function AttributeTable({ config, isAdmin }) {
   const getCode = (item) => item[codeField] || item.ma || '—';
 
   const openAdd = () => {
-    setFormName(''); setFormCode(''); setFormMoTa(''); setFormError('');
+    setFormName(''); setFormCode(''); setFormMoTa(''); setFormSelect(''); setFormError('');
     setModal('add');
   };
 
@@ -138,6 +162,7 @@ function AttributeTable({ config, isAdmin }) {
     setFormName(getName(item));
     setFormCode(getCode(item));
     setFormMoTa(item[descField] || '');
+    setFormSelect(sel && item[sel.field] != null ? String(item[sel.field]) : '');
     setFormError('');
     setSelected(item);
     setModal('edit');
@@ -178,6 +203,7 @@ function AttributeTable({ config, isAdmin }) {
         [nameField]: formName.trim(),
         [codeField]: formCode.trim() || undefined,
         ...(hasDesc && { [descField]: formMoTa.trim() || undefined }),
+        ...(sel && { [sel.field]: formSelect ? Number(formSelect) : null }),
         trangThai: true,
       };
       if (modal === 'add') {
@@ -279,6 +305,7 @@ function AttributeTable({ config, isAdmin }) {
               <th className="px-4 py-3 font-bold w-10">#</th>
               <th className="px-4 py-3 font-bold">Tên</th>
               <th className="px-4 py-3 font-bold">Mã</th>
+              {sel && <th className="px-4 py-3 font-bold">{sel.label}</th>}
               {hasDesc && (
                   <th className="px-4 py-3 font-bold hidden sm:table-cell">{descLabel}</th>
               )}
@@ -289,7 +316,7 @@ function AttributeTable({ config, isAdmin }) {
           <tbody className="divide-y divide-slate-200/60">
             {loading && items.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-4 py-12 text-center">
+                <td colSpan={colCount + (sel ? 1 : 0)} className="px-4 py-12 text-center">
                   <div className="flex items-center justify-center gap-2 text-slate-500">
                     <div className="w-4 h-4 border-2 border-[#c6f500] border-t-transparent rounded-full animate-spin" />
                     <span>Đang tải...</span>
@@ -299,7 +326,7 @@ function AttributeTable({ config, isAdmin }) {
             )}
             {!loading && items.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-4 py-12 text-center text-slate-500">
+                <td colSpan={colCount + (sel ? 1 : 0)} className="px-4 py-12 text-center text-slate-500">
                   {items.length === 0
                     ? `Chưa có ${config.label.toLowerCase()} nào.`
                     : 'Không tìm thấy kết quả phù hợp.'}
@@ -311,6 +338,7 @@ function AttributeTable({ config, isAdmin }) {
                 <td className="px-4 py-3 text-slate-500">{idx + 1}</td>
                 <td className="px-4 py-3 font-bold text-slate-900">{getName(item)}</td>
                 <td className="px-4 py-3 font-mono text-lime-700">{getCode(item)}</td>
+                {sel && <td className="px-4 py-3 text-slate-600">{selectName(item[sel.field])}</td>}
                 {hasDesc && (
                 <td className="px-4 py-3 text-slate-500 hidden sm:table-cell max-w-[200px] truncate">
                   {isColor ? (
@@ -440,6 +468,21 @@ function AttributeTable({ config, isAdmin }) {
                   className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2.5 text-slate-900 placeholder-slate-400 font-mono focus:outline-none focus:border-[#c6f500] transition"
                 />
               </div>
+              {sel && (
+                <div>
+                  <label className="block font-bold text-slate-700 uppercase mb-1.5">{sel.label}</label>
+                  <select
+                    value={formSelect}
+                    onChange={(e) => setFormSelect(e.target.value)}
+                    className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2.5 text-slate-900 focus:outline-none focus:border-[#c6f500] transition"
+                  >
+                    <option value="">{sel.emptyLabel}</option>
+                    {selectOptions.map((o) => (
+                      <option key={o.id} value={o.id}>{o[sel.optionName]}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
               {hasDesc && (
               <div>
                 <label className="block font-bold text-slate-700 uppercase mb-1.5">{descLabel}</label>
@@ -559,7 +602,9 @@ export default function AdminAttribute({ isAdmin }) {
 
       {/* Nội dung thuộc tính đang chọn */}
       {current && (
-        <AttributeTable key={current.key} config={current} isAdmin={isAdmin} />
+        current.custom
+          ? <AdminThuocTinh isAdmin={isAdmin} />
+          : <AttributeTable key={current.key} config={current} isAdmin={isAdmin} />
       )}
     </div>
   );

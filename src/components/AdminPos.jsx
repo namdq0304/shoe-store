@@ -4,12 +4,14 @@ import { useAuthStore } from '../store';
 import axiosClient from '../api/axiosClient';
 import AdminProduct from "./AdminProduct.jsx";
 import AdminAttribute from "./AdminAttribute.jsx";
+import AdminBienThe from "./AdminBienThe.jsx";
 import KhachHangPage from "./KhachHangPage.jsx";
 import NhanVienPage from "./NhanVienPage.jsx";
 import BanHangTaiKho from "./BanHangTaiKho.jsx";
 import BillK80Modal from "./BillK80Modal.jsx";
 import InvoicePaymentTab from "./InvoicePaymentTab.jsx";
 import KhuyenMaiPage from "./KhuyenMaiPage.jsx";
+import BannerPage from "./BannerPage.jsx";
 
 const fmtMoney = (v) => Number(v ?? 0).toLocaleString('vi-VN') + '₫';
 
@@ -152,6 +154,15 @@ export default function AdminPos({ session: propSession, onLogout: propLogout })
               <span>Quản Lý Sản Phẩm</span>
             </button>
             <button
+              onClick={() => setActiveTab('variants')}
+              className={`w-full flex items-center space-x-2.5 px-3 py-2.5 rounded-xl text-xs font-bold transition ${
+                activeTab === 'variants' ? 'bg-[#c6f500] text-black shadow' : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'
+              }`}
+            >
+              <span>📦</span>
+              <span>Quản Lý Biến Thể</span>
+            </button>
+            <button
               onClick={() => setActiveTab('orders')}
               className={`w-full flex items-center space-x-2.5 px-3 py-2.5 rounded-xl text-xs font-bold transition ${
                 activeTab === 'orders' ? 'bg-[#c6f500] text-black shadow' : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'
@@ -188,6 +199,18 @@ export default function AdminPos({ session: propSession, onLogout: propLogout })
               >
                 <span>🎟️</span>
                 <span>Quản Lý Khuyến Mãi</span>
+              </button>
+            )}
+            {/* Banner trang chủ — chỉ ADMIN */}
+            {isAdmin && (
+              <button
+                  onClick={() => setActiveTab('banner')}
+                  className={`w-full flex items-center space-x-2.5 px-3 py-2.5 rounded-xl text-xs font-bold transition ${
+                      activeTab === 'banner' ? 'bg-[#c6f500] text-black shadow' : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'
+                  }`}
+              >
+                <span>🖼️</span>
+                <span>Quản Lý Banner</span>
               </button>
             )}
 
@@ -289,8 +312,8 @@ export default function AdminPos({ session: propSession, onLogout: propLogout })
                 </div>
               </div>
 
-              {/* 4 KPI SUMMARY CARDS */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {/* KPI SUMMARY CARDS */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
                 <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-2">
                   <div className="flex justify-between items-center text-xs text-slate-500">
                     <span>Tổng Doanh Thu</span>
@@ -331,6 +354,23 @@ export default function AdminPos({ session: propSession, onLogout: propLogout })
                   </div>
                   <div className="text-2xl font-black text-slate-900">{stats ? `${stats.kpi.soDoiXuatKho} đôi` : '...'}</div>
                   <div className="text-[11px] text-slate-500">Sản phẩm tồn thấp: <b>{stats ? stats.tonKhoThap.length : 0}</b></div>
+                </div>
+
+                {/* Lợi nhuận gộp — tính theo giá vốn chụp lúc bán nên đổi giá nhập / giá bán không làm sai số cũ */}
+                <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-2"
+                     title="Tiền hàng − tiền giảm − giá vốn lúc bán. Đổi giá sản phẩm sau này không làm thay đổi số liệu đã bán.">
+                  <div className="flex justify-between items-center text-xs text-slate-500">
+                    <span>Lợi Nhuận Gộp</span>
+                  </div>
+                  <div className={`text-2xl font-black ${stats && Number(stats.kpi.loiNhuanGop) < 0 ? 'text-red-600' : 'text-emerald-700'}`}>
+                    {stats && stats.kpi.loiNhuanGop != null ? fmtMoney(stats.kpi.loiNhuanGop) : '...'}
+                  </div>
+                  <div className="text-[11px] text-slate-500">
+                    Giá vốn: <b>{stats && stats.kpi.tongGiaVon != null ? fmtMoney(stats.kpi.tongGiaVon) : '—'}</b>
+                    {stats?.kpi.soDongThieuGiaVon > 0 && (
+                      <span className="text-amber-600"> · {stats.kpi.soDongThieuGiaVon} dòng chưa có giá vốn</span>
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -512,10 +552,12 @@ export default function AdminPos({ session: propSession, onLogout: propLogout })
           {activeTab === 'products' && (<AdminProduct activeTab={activeTab} isAdmin={isAdmin}/>
 
           )}
+          {activeTab === 'variants' && <AdminBienThe isAdmin={isAdmin} />}
           {activeTab === 'attribute' && (<AdminAttribute activeTab={activeTab} isAdmin={isAdmin}/>
           )}
           {activeTab === 'customer' && <KhachHangPage isAdmin={isAdmin} />}
           {activeTab === 'promotion' && isAdmin && <KhuyenMaiPage />}
+          {activeTab === 'banner' && isAdmin && <BannerPage />}
           {activeTab === 'employee' && <NhanVienPage isAdmin={isAdmin} />}
 
           {/* TAB 3: ORDERS MANAGEMENT — hóa đơn & thanh toán */}

@@ -9,6 +9,7 @@ import useMenuData from './hooks/useMenuData';
 import SizeChartModal from './components/modals/SizeChartModal';
 import ImageSlider from './components/ImageSlider';
 import HtmlContent from './components/HtmlContent';
+import SportSpecs from './components/SportSpecs';
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api';
 
@@ -27,7 +28,7 @@ export default function ProductPage() {
   const logout  = useAuthStore((s) => s.logout);
 
   // Cart Store
-  const itemCount = useCartStore((s) => s.itemCount);
+  const cartLineCount = useCartStore((s) => s.cart.length);
   const addToCart = useCartStore((s) => s.addToCart);
 
   const [showSizeChart, setShowSizeChart] = useState(false);
@@ -64,7 +65,7 @@ export default function ProductPage() {
       axios.get(`${BASE_URL}/hinh-anh/san-pham/${id}`).then((r) => r.data).catch(() => []),
     ])
       .then(([prod, vars, imgs]) => {
-        setProduct(prod);
+        setProduct(prod ? { ...prod, brand: prod.brand ?? prod.tenThuongHieu ?? '' } : prod);
 
         const varList = Array.isArray(vars) ? vars : [];
         const imgList = Array.isArray(imgs) ? imgs : [];
@@ -183,7 +184,7 @@ export default function ProductPage() {
         session={session}
         isStaff={['ADMIN', 'NHAN_VIEN'].includes((session?.role || '').toUpperCase())}
         onLogout={() => { logout(); navigate('/'); }}
-        cartCount={itemCount}
+        cartCount={cartLineCount}
         onOpenCart={() => navigate('/gio-hang')}
       />
 
@@ -290,6 +291,9 @@ export default function ProductPage() {
                     {totalStock === 0 ? 'Hết hàng' : `Còn ${totalStock} đôi trong kho`}
                   </span>
                 </div>
+
+                {/* Loại đế / mặt sân, cổ giày, giới tính */}
+                <SportSpecs product={product} />
 
                 <hr className="border-slate-100" />
 
