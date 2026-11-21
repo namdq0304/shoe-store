@@ -36,6 +36,8 @@ export const mapServerOrder = (h) => ({
   image: null,
   date: formatDate(h.ngayTao),
   total: Number(h.thanhTien) || 0,
+  shippingFee: Number(h.phiVanChuyen) || 0,
+  subtotal: Number(h.tongTien) || 0,
   recipientName: h.tenNguoiNhan,
   phone: h.sdtNguoiNhan,
   address: h.diaChiGiao,

@@ -117,6 +117,7 @@ export default function OnlineStore2({ session: propSession, onLogout: propLogou
     const order = cancelingOrder;
     try {
       await orderState.cancelOrder(order, reason);
+      useCartStore.getState().fetchCart?.(); // đơn chờ thanh toán bị hủy → sản phẩm đã trở lại giỏ
       alert(`Đã hủy thành công đơn hàng #${order.id}!`);
     } catch (e) {
       alert(e.message || 'Không hủy được đơn hàng!');

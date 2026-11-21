@@ -16,6 +16,7 @@ export const PRICE_RANGES = [
 
 export const ORDER_FILTERS = [
   { id: 'all', label: 'Tất cả đơn' },
+  { id: 'Chờ thanh toán', label: 'Chờ thanh toán' },
   { id: 'Chờ xác nhận', label: 'Chờ xác nhận' },
   { id: 'Đang chuẩn bị', label: 'Đang chuẩn bị' },
   { id: 'Đang giao', label: 'Đang vận chuyển' },
@@ -32,10 +33,11 @@ export const CANCEL_REASONS = [
   'Lý do khác',
 ];
 
+/** Phương thức thanh toán đơn online — id khớp backend (ThanhToanOnlineService: COD | VNPAY | VIETQR) */
 export const PAYMENT_METHODS = [
-  'Thanh toán khi nhận hàng (COD)',
-  'Quét mã VietQR (Tự động nhận diện)',
-  'Thanh toán qua VNPay',
+  { id: 'COD', icon: '💵', label: 'Thanh toán khi nhận hàng (COD)', desc: 'Trả tiền mặt cho shipper khi nhận hàng' },
+  { id: 'VNPAY', icon: '💳', label: 'Thanh toán qua VNPay', desc: 'Thẻ ATM / Visa / Master / QR ngân hàng qua cổng VNPay' },
+  { id: 'VIETQR', icon: '🏦', label: 'Chuyển khoản VietQR', desc: 'Quét mã QR bằng app ngân hàng, shop xác nhận khi nhận tiền' },
 ];
 
 export const SIZE_CHART = [

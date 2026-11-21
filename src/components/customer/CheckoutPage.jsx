@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import phiVanChuyenApi from '../../api/phiVanChuyenApi';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuthStore, useCartStore } from '../../store';
 import { formatVND, toSrc } from './utils';
@@ -6,7 +7,7 @@ import { INPUT_CLS, PAYMENT_METHODS } from './constants';
 import donHangApi from '../../api/donHangApi';
 
 // Backend hiện chỉ xử lý COD cho đơn online; các phương thức khác hiện "Sắp có"
-const COD = PAYMENT_METHODS[0];
+const COD = PAYMENT_METHODS[0].id;
 import Footer from '../Footer';
 import StoreHeader from './components/StoreHeader';
 import useMenuData from './hooks/useMenuData';
@@ -61,6 +62,14 @@ export default function CheckoutPage() {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [placed, setPlaced] = useState(false);
+  // Cấu hình thanh toán (sandbox / thật, VNPay đã cấu hình chưa, thẻ test sandbox)
+  const [payCfg, setPayCfg] = useState(null);
+  useEffect(() => { donHangApi.cauHinhThanhToan().then(setPayCfg).catch(() => setPayCfg(null)); }, []);
+
+  // ── Phí vận chuyển: tính lại khi đổi địa chỉ / giỏ hàng (server cũng tự tính lại lúc đặt hàng) ──
+  const [ship, setShip] = useState(null);          // kết quả từ /phi-van-chuyen/uoc-tinh
+  const [shipLoading, setShipLoading] = useState(false);
+  const [shipError, setShipError] = useState('');
 
   // Chưa đăng nhập → đi đăng nhập rồi quay lại trang này
   useEffect(() => {
@@ -80,6 +89,26 @@ export default function CheckoutPage() {
       addresses.some((a) => a.id === cur) ? cur : (addresses.find((a) => a.macDinh) || addresses[0]).id
     );
   }, [addresses, loading]);
+
+  const cartKey = cart.map((c) => `${c.chiTietSanPhamId}x${c.qty}@${c.product?.price}`).join(',');
+  useEffect(() => {
+    let params = null;
+    if (mode === 'saved' && selectedId) params = { diaChiId: selectedId };
+    else if (mode === 'new' && newAddr.tinhThanh) params = { tinhThanh: newAddr.tinhThanh, phuongXa: newAddr.phuongXa || undefined };
+    if (!params || !session || cart.length === 0) { setShip(null); setShipError(''); return; }
+    let alive = true;
+    setShipLoading(true);
+    const t = setTimeout(() => {
+      phiVanChuyenApi.uocTinh({ ...params, theoGio: true })
+        .then((r) => { if (alive) { setShip(r); setShipError(''); } })
+        .catch((e) => { if (alive) { setShip(null); setShipError(e.message || 'Không tính được phí ship'); } })
+        .finally(() => { if (alive) setShipLoading(false); });
+    }, 300);
+    return () => { alive = false; clearTimeout(t); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, selectedId, newAddr.tinhThanh, newAddr.phuongXa, cartKey, session]);
+  const phiShip = ship ? Number(ship.phiVanChuyen) : 0;
+  const tongThanhToan = subtotal + phiShip;
 
   const handleNavigate = (item) => {
     if (item.tab) navigate('/', { state: { activeTab: item.tab } });
@@ -116,6 +145,8 @@ export default function CheckoutPage() {
         tenNguoiNhan: newAddr.nguoiNhan.trim(),
         sdtNguoiNhan: newAddr.sdt.trim(),
         diaChiGiao: formatAddress(newAddr),
+        tinhThanh: newAddr.tinhThanh,
+        phuongXa: newAddr.phuongXa,
       };
     }
 
@@ -123,11 +154,25 @@ export default function CheckoutPage() {
     try {
       // Server lấy sản phẩm + giá + tồn kho từ giỏ hàng trên server, trừ kho và xóa giỏ
       // Gửi kèm tổng tiền khách đang thấy: nếu shop vừa đổi giá, server từ chối để khách xem lại (không tự tính tiền mới)
-      const order = await donHangApi.datHang({
+      const res = await donHangApi.datHang({
         ...body, ghiChu: note.trim() || null, phuongThucThanhToan: payment, tongTienDuKien: subtotal,
+        // Phí ship khách đang thấy — server tính lại, lệch thì báo (null = chưa có báo giá, để server tự tính)
+        phiVanChuyenDuKien: ship ? Number(ship.phiVanChuyen) : null,
       });
+      const order = res?.donHang || res;
+      const tt = res?.thanhToan;
       setPlaced(true);
       await fetchCart?.(); // giỏ trên server đã được xóa → đồng bộ lại
+      if (tt?.paymentUrl) {
+        // VNPay: chuyển sang cổng thanh toán; xong VNPay đưa về /thanh-toan/ket-qua
+        window.location.assign(tt.paymentUrl);
+        return;
+      }
+      if (tt?.qrUrl) {
+        // VietQR: sang trang mã QR chờ chuyển khoản
+        navigate(`/thanh-toan/chuyen-khoan/${order.id}`, { replace: true, state: { thanhToan: tt, donHang: order } });
+        return;
+      }
       alert(
         `🎉 ĐẶT HÀNG THÀNH CÔNG!\nMã đơn hàng: #${order.maHoaDon}\nTổng thanh toán: ${formatVND(order.thanhTien)}\n` +
         'Shop sẽ xác nhận đơn sớm. Theo dõi đơn tại Tài khoản → Đơn hàng của tôi.'
@@ -295,34 +340,60 @@ export default function CheckoutPage() {
               <Section step={3} title="💰 Phương thức thanh toán">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2" role="radiogroup" aria-label="Phương thức thanh toán">
                   {PAYMENT_METHODS.map((m) => {
-                    const disabled = m !== COD;
+                    const off = m.id === 'VNPAY' && payCfg && !payCfg.vnpayDaCauHinh;
                     return (
-                      <label
-                        key={m}
-                        className={`flex items-center gap-2 p-3 rounded-2xl border transition ${
-                          disabled
-                            ? 'border-slate-100 bg-slate-50 text-slate-400 cursor-not-allowed'
-                            : payment === m
-                              ? 'border-indigo-400 bg-indigo-50/50 ring-1 ring-indigo-100 font-bold text-indigo-700 cursor-pointer'
-                              : 'border-slate-200 hover:border-slate-300 text-slate-700 cursor-pointer'
-                        }`}
-                      >
-                        <input
-                          type="radio"
-                          name="checkout-payment"
-                          checked={payment === m}
-                          disabled={disabled}
-                          onChange={() => setPayment(m)}
-                          className="w-4 h-4 accent-indigo-600"
-                        />
-                        <span>
-                          {m}
-                          {disabled && <span className="block text-[10px] font-bold">Sắp có</span>}
-                        </span>
-                      </label>
+                    <label
+                      key={m.id}
+                      title={off ? 'Shop chưa cấu hình VNPay' : ''}
+                      className={`flex items-start gap-2 p-3 rounded-2xl border transition cursor-pointer ${
+                        payment === m.id
+                          ? 'border-indigo-400 bg-indigo-50/50 ring-1 ring-indigo-100 text-indigo-700'
+                          : 'border-slate-200 hover:border-slate-300 text-slate-700'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="checkout-payment"
+                        checked={payment === m.id}
+                        disabled={off}
+                        onChange={() => setPayment(m.id)}
+                        className="w-4 h-4 mt-0.5 accent-indigo-600"
+                      />
+                      <span>
+                        <span className="font-bold">{m.icon} {m.label}</span>
+                        {m.id !== 'COD' && (m.id === 'VNPAY' ? payCfg?.vnpaySandbox : payCfg?.sandbox) && (
+                          <span className="ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[9px] font-black align-middle">🧪 SANDBOX</span>
+                        )}
+                        <span className="block text-[10px] text-slate-500 mt-0.5">{off ? 'Chưa khả dụng' : m.desc}</span>
+                      </span>
+                    </label>
                     );
                   })}
                 </div>
+                {payment === 'VNPAY' && payCfg?.vnpayTheTest && (
+                  <div className="mt-2 p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900">
+                    <p className="font-black mb-1">🧪 Môi trường thử nghiệm VNPay — dùng thẻ test, không trừ tiền thật:</p>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-0.5 font-mono">
+                      <span>Ngân hàng: <b>{payCfg.vnpayTheTest.nganHang}</b></span>
+                      <span className="col-span-2">Số thẻ: <b>{payCfg.vnpayTheTest.soThe}</b></span>
+                      <span>Chủ thẻ: <b>{payCfg.vnpayTheTest.tenChuThe}</b></span>
+                      <span>Ngày phát hành: <b>{payCfg.vnpayTheTest.ngayPhatHanh}</b></span>
+                      <span>OTP: <b>{payCfg.vnpayTheTest.otp}</b></span>
+                    </div>
+                  </div>
+                )}
+                {payment === 'VIETQR' && payCfg?.sandbox && (
+                  <p className="mt-2 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900">
+                    🧪 Chế độ thử nghiệm: ở trang mã QR có nút <b>“Giả lập ngân hàng báo đã nhận tiền”</b> — không cần chuyển khoản thật.
+                  </p>
+                )}
+                {payment !== COD && (
+                  <p className="mt-2 text-[11px] text-slate-500 bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+                    {payment === 'VNPAY'
+                      ? '🔒 Sau khi bấm Đặt hàng, bạn sẽ được chuyển sang cổng VNPay để thanh toán. Hàng được giữ trong 15 phút; thanh toán không thành công thì sản phẩm tự trở lại giỏ.'
+                      : '🏦 Sau khi bấm Đặt hàng, hệ thống hiện mã QR có sẵn số tiền + nội dung chuyển khoản (mã đơn). Shop xác nhận khi nhận được tiền; đơn chưa chuyển khoản sau 24 giờ sẽ tự hủy.'}
+                  </p>
+                )}
                 <div className="mt-4">
                   <label htmlFor="checkout-note" className="block text-slate-600 font-bold mb-1">Ghi chú đơn hàng (tùy chọn)</label>
                   <input
@@ -362,14 +433,40 @@ export default function CheckoutPage() {
                       Voucher {appliedVoucher.code} chưa áp dụng được cho đơn đặt online.
                     </p>
                   )}
-                  <div className="flex justify-between text-slate-600">
-                    <span>Phí vận chuyển:</span>
-                    <span className="font-bold text-emerald-600">Miễn phí (Freeship)</span>
+                  <div className="flex justify-between gap-2 text-slate-600">
+                    <span>
+                      Phí vận chuyển:
+                      {ship && (
+                        <span className="block text-[10px] text-slate-400">
+                          {ship.moTa} · {(ship.khoiLuongGram / 1000).toLocaleString('vi-VN')}kg · dự kiến {ship.thoiGianDuKien}
+                        </span>
+                      )}
+                    </span>
+                    {shipLoading ? (
+                      <span className="text-slate-400">Đang tính…</span>
+                    ) : !ship ? (
+                      <span className="text-slate-400 text-right">{shipError ? 'Tính khi đặt hàng' : 'Chọn địa chỉ để tính'}</span>
+                    ) : ship.mienPhi ? (
+                      <span className="text-right">
+                        <span className="block text-[11px] text-slate-400 line-through">{formatVND(ship.phiGoc)}</span>
+                        <span className="font-bold text-emerald-600">Miễn phí</span>
+                      </span>
+                    ) : (
+                      <span className="font-bold text-slate-800">{formatVND(ship.phiVanChuyen)}</span>
+                    )}
                   </div>
+                  {ship && !ship.mienPhi && Number(ship.canMuaThem) > 0 && (
+                    <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-100 text-[11px] text-emerald-700">
+                      🚚 Mua thêm <b>{formatVND(ship.canMuaThem)}</b> để được <b>miễn phí vận chuyển</b> (đơn từ {formatVND(ship.nguongMienPhi)})
+                      <div className="mt-1.5 h-1.5 rounded-full bg-emerald-100 overflow-hidden">
+                        <div className="h-full bg-emerald-500" style={{ width: `${Math.min(100, (subtotal / Number(ship.nguongMienPhi)) * 100)}%` }} />
+                      </div>
+                    </div>
+                  )}
                   <hr className="border-slate-100" />
                   <div className="flex justify-between items-baseline">
                     <span className="text-sm font-black text-slate-900">Tổng thanh toán:</span>
-                    <span className="text-2xl font-black text-amber-600 tracking-tight">{formatVND(subtotal)}</span>
+                    <span className="text-2xl font-black text-amber-600 tracking-tight">{formatVND(tongThanhToan)}</span>
                   </div>
                 </div>
 
@@ -383,7 +480,7 @@ export default function CheckoutPage() {
                   disabled={submitting || (loading && mode === 'saved')}
                   className="w-full py-4 bg-indigo-600 hover:bg-indigo-700 text-white font-black uppercase text-xs rounded-2xl transition shadow-indigo hover:shadow-lg disabled:opacity-50"
                 >
-                  {submitting ? 'Đang xử lý...' : 'Đặt hàng ➔'}
+                  {submitting ? 'Đang xử lý...' : payment === 'VNPAY' ? 'Đặt hàng & thanh toán VNPay ➔' : payment === 'VIETQR' ? 'Đặt hàng & lấy mã QR ➔' : 'Đặt hàng ➔'}
                 </button>
                 <Link to="/gio-hang" className="block text-center text-[11px] font-bold text-indigo-600 hover:underline">
                   ← Quay lại giỏ hàng

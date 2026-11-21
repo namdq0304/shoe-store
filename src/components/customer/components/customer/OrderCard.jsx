@@ -1,3 +1,6 @@
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import donHangApi from '../../../../api/donHangApi';
 import { formatVND } from '../../utils';
 
 /** Cùng quy tắc lọc với hooks/useOrders.js ('Đã giao' khớp mọi trạng thái bắt đầu bằng "Đã giao"). */
@@ -8,6 +11,7 @@ export const matchOrderFilter = (order, filterId) => {
 };
 
 const STATUS_STYLES = [
+  { test: (s) => s === 'Chờ thanh toán', icon: '💳', cls: 'bg-rose-50 text-rose-700 border-rose-200', hint: 'Đơn đang chờ bạn thanh toán' },
   { test: (s) => s === 'Chờ xác nhận', icon: '⏳', cls: 'bg-amber-50 text-amber-700 border-amber-200', hint: 'Shop đang xác nhận đơn hàng' },
   { test: (s) => s === 'Đang chuẩn bị', icon: '📦', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200', hint: 'Shop đã xác nhận, đang đóng gói' },
   { test: (s) => s === 'Giao thất bại', icon: '⚠️', cls: 'bg-orange-50 text-orange-700 border-orange-200', hint: 'Giao chưa thành công, shop sẽ liên hệ lại' },
@@ -22,7 +26,28 @@ export const orderStatusStyle = (status = '') => STATUS_STYLES.find((x) => x.tes
 const MAX_ITEMS_SHOWN = 2;
 
 export default function OrderCard({ order, onView, onEdit, onCancel }) {
-  const canModify = order.status === 'Chờ xác nhận';
+  const navigate = useNavigate();
+  const choThanhToan = order.status === 'Chờ thanh toán';
+  const laVietQr = /vietqr|chuyển khoản/i.test(order.paymentMethod || '');
+  const canModify = order.status === 'Chờ xác nhận' || choThanhToan;
+  const [showPay, setShowPay] = useState(false);
+  const [paying, setPaying] = useState(false);
+  const [payError, setPayError] = useState('');
+
+  // VietQR đang dùng → mở lại trang QR; còn lại tạo giao dịch mới (link VNPay mới / QR mới)
+  const payWith = async (pt) => {
+    if (pt === 'VIETQR' && laVietQr) { navigate(`/thanh-toan/chuyen-khoan/${order.dbId}`); return; }
+    setPaying(true); setPayError('');
+    try {
+      const r = await donHangApi.thanhToanLai(order.dbId, pt);
+      if (r?.paymentUrl) { window.location.assign(r.paymentUrl); return; }
+      navigate(`/thanh-toan/chuyen-khoan/${order.dbId}`, { state: { thanhToan: r, donHang: { maHoaDon: order.id } } });
+    } catch (e) {
+      setPayError(e.message || 'Không tạo được giao dịch thanh toán');
+    } finally {
+      setPaying(false);
+    }
+  };
   const st = orderStatusStyle(order.status);
   const items = order.items || [];
   const shown = items.slice(0, MAX_ITEMS_SHOWN);
@@ -98,7 +123,36 @@ export default function OrderCard({ order, onView, onEdit, onCancel }) {
           </p>
         )}
 
+        {/* Đơn chờ thanh toán: chọn cách trả (VNPay / VietQR) — có thể đổi phương thức */}
+        {choThanhToan && showPay && (
+          <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 space-y-2">
+            <p className="font-bold text-rose-800">Chọn cách thanh toán đơn #{order.id} — {formatVND(order.total)}</p>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" disabled={paying} onClick={() => payWith('VNPAY')}
+                className="px-4 py-2 rounded-xl bg-white border border-rose-200 font-bold text-slate-800 hover:border-rose-400 disabled:opacity-50">
+                💳 VNPay {laVietQr ? '' : '(thử lại)'}
+              </button>
+              <button type="button" disabled={paying} onClick={() => payWith('VIETQR')}
+                className="px-4 py-2 rounded-xl bg-white border border-rose-200 font-bold text-slate-800 hover:border-rose-400 disabled:opacity-50">
+                🏦 Chuyển khoản VietQR
+              </button>
+              <button type="button" onClick={() => { setShowPay(false); setPayError(''); }} className="px-3 py-2 text-slate-500 font-bold">Đóng</button>
+            </div>
+            {paying && <p className="text-[11px] text-slate-500">Đang tạo giao dịch…</p>}
+            {payError && <p className="text-[11px] text-red-600 font-bold">{payError}</p>}
+          </div>
+        )}
+
         <div className="flex flex-wrap justify-end gap-2">
+          {choThanhToan && !showPay && (
+            <button
+              type="button"
+              onClick={() => setShowPay(true)}
+              className="px-4 py-2 rounded-xl bg-rose-600 text-white font-bold hover:bg-rose-700 transition shadow-sm"
+            >
+              💳 Thanh toán ngay
+            </button>
+          )}
           {canModify && (
             <>
               <button
@@ -109,7 +163,7 @@ export default function OrderCard({ order, onView, onEdit, onCancel }) {
               >
                 Hủy đơn
               </button>
-              {onEdit && (
+              {onEdit && !choThanhToan && (
                 <button
                   type="button"
                   onClick={() => onEdit(order)}

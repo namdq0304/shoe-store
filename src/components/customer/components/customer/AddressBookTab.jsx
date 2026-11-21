@@ -1,7 +1,25 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import ModalShell from '../modals/ModalShell';
 import AddressFields, { emptyAddress, formatAddress, validateAddress } from './AddressForm';
 import useAddresses from '../../hooks/useAddresses';
+import phiVanChuyenApi from '../../../../api/phiVanChuyenApi';
+
+/** Phí ship dự kiến cho 1 đôi tới địa chỉ này (chưa xét freeship) */
+function ShipEstimate({ diaChiId }) {
+  const [r, setR] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    phiVanChuyenApi.uocTinh({ diaChiId, theoGio: false }).then((x) => alive && setR(x)).catch(() => {});
+    return () => { alive = false; };
+  }, [diaChiId]);
+  if (!r) return null;
+  return (
+    <p className="text-[11px] text-slate-500">
+      🚚 Phí ship dự kiến: <b className="text-slate-700">{Number(r.phiGoc).toLocaleString('vi-VN')}₫</b> · {r.moTa} · {r.thoiGianDuKien}
+      {Number(r.nguongMienPhi) > 0 && <span className="text-emerald-600"> · Freeship đơn từ {Number(r.nguongMienPhi).toLocaleString('vi-VN')}₫</span>}
+    </p>
+  );
+}
 
 const MAX = 10;
 
@@ -99,6 +117,7 @@ export default function AddressBookTab({ session }) {
                   {a.macDinh && <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-600 border border-indigo-200 text-[10px] font-bold">Mặc định</span>}
                 </div>
                 <p className="text-slate-600 break-words">{formatAddress(a)}</p>
+                <ShipEstimate diaChiId={a.id} key={`${a.id}-${a.tinhThanh}-${a.phuongXa}`} />
               </div>
               <div className="flex items-center gap-3 shrink-0 font-bold">
                 <button onClick={() => openEdit(a)} className="text-indigo-600 hover:underline">Sửa</button>

@@ -1,3 +1,4 @@
+import axiosClient from '../api/axiosClient';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import hoaDonApi from '../api/hoaDonApi';
 
@@ -121,6 +122,22 @@ export default function InvoicePaymentTab({ onPrintBill }) {
     finally { setBusy(false); }
   };
 
+  // Đơn online VietQR: shop đối chiếu app ngân hàng (đúng số tiền + nội dung = mã đơn) rồi xác nhận
+  const confirmTransfer = async () => {
+    if (!selected) return;
+    const ma = window.prompt(
+      `Xác nhận đã nhận ${money(selected.thanhTien)} chuyển khoản cho đơn ${selected.maHoaDon}?\n` +
+      'Nhập mã giao dịch ngân hàng (có thể để trống):', '');
+    if (ma === null) return;
+    setBusy(true); setError('');
+    try {
+      const updated = await axiosClient.post(`/hoa-don/${selected.id}/xac-nhan-chuyen-khoan`, { maGiaoDich: ma.trim() || null });
+      await refreshSelected(updated.id); await loadInvoices();
+      setNotice(`Đã xác nhận chuyển khoản đơn ${updated.maHoaDon} — đơn chuyển sang "Chờ xác nhận".`);
+    } catch (e) { setError(e.message || 'Xác nhận chuyển khoản thất bại.'); }
+    finally { setBusy(false); }
+  };
+
   const changeStatus = async (nextStatus) => {
     if (!selected) return;
     setBusy(true); setError('');
@@ -170,7 +187,7 @@ export default function InvoicePaymentTab({ onPrintBill }) {
       </div>
 
       {selected && <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6">
-        <div className="flex flex-col gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-xs text-slate-500">Chi tiết hóa đơn</p><h2 className="text-xl font-bold text-slate-900">{selected.maHoaDon}</h2><p className="text-sm text-slate-500">{selected.tenKhachHang || 'Khách vãng lai'} · {dateText(selected.ngayTao)}</p></div><div className="flex flex-wrap gap-2"><button disabled={busy || selected.trangThai === 6 || Number(selected.conPhaiTra) <= 0} onClick={openPayment} className="rounded-xl bg-violet-600 px-4 py-2 text-sm font-semibold text-white hover:bg-violet-700 disabled:opacity-40">Thanh toán</button><button disabled={busy || [5,6].includes(selected.trangThai)} onClick={cancelInvoice} className="rounded-xl border border-rose-200 px-4 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-40">Hủy hóa đơn</button>{onPrintBill && <button onClick={() => onPrintBill(selected.id)} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">🖨️ In lại bill</button>}<button onClick={() => setSelected(null)} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600">Đóng</button></div></div>
+        <div className="flex flex-col gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-xs text-slate-500">Chi tiết hóa đơn</p><h2 className="text-xl font-bold text-slate-900">{selected.maHoaDon}</h2><p className="text-sm text-slate-500">{selected.tenKhachHang || 'Khách vãng lai'} · {dateText(selected.ngayTao)}</p></div><div className="flex flex-wrap gap-2"><button disabled={busy || selected.trangThai === 6 || Number(selected.conPhaiTra) <= 0 || (isOnline(selected) && selected.trangThai === 0)} onClick={openPayment} className="rounded-xl bg-violet-600 px-4 py-2 text-sm font-semibold text-white hover:bg-violet-700 disabled:opacity-40">Thanh toán</button><button disabled={busy || [5,6].includes(selected.trangThai)} onClick={cancelInvoice} className="rounded-xl border border-rose-200 px-4 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-40">Hủy hóa đơn</button>{onPrintBill && <button onClick={() => onPrintBill(selected.id)} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">🖨️ In lại bill</button>}<button onClick={() => setSelected(null)} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600">Đóng</button></div></div>
         {isOnline(selected) && <div className="mt-4 grid gap-4 rounded-2xl border border-sky-100 bg-sky-50/50 p-4 text-sm md:grid-cols-2">
           <div className="space-y-1">
             <p className="text-xs font-bold uppercase tracking-wide text-sky-700">🌐 Đơn online · Giao hàng</p>
@@ -188,13 +205,18 @@ export default function InvoicePaymentTab({ onPrintBill }) {
                   title={canPayFirst ? 'Ghi nhận tiền COD (nút Thanh toán) trước khi hoàn thành' : ''}
                   className={a.primary ? 'rounded-xl bg-sky-600 px-4 py-2 font-semibold text-white hover:bg-sky-700 disabled:opacity-40' : 'rounded-xl border border-orange-200 bg-white px-4 py-2 font-semibold text-orange-700 hover:bg-orange-50 disabled:opacity-40'}>{a.label}</button>;
               })}
-            </div> : <p className="text-slate-500">{selected.trangThai === 5 ? 'Đơn đã hoàn thành.' : selected.trangThai === 6 ? 'Đơn đã hủy (đã hoàn kho).' : '—'}</p>}
+            </div> : selected.trangThai === 0 ? (
+              /vietqr|chuyển khoản/i.test(selected.phuongThucThanhToan || '') ? <div className="space-y-2">
+                <button disabled={busy} onClick={confirmTransfer} className="rounded-xl bg-emerald-600 px-4 py-2 font-semibold text-white hover:bg-emerald-700 disabled:opacity-40">✔ Xác nhận đã nhận chuyển khoản</button>
+                <p className="text-xs text-slate-600">Mở app ngân hàng, tìm giao dịch <b>{money(selected.thanhTien)}</b> với nội dung <b className="font-mono">{selected.maHoaDon}</b>. Đúng thì bấm xác nhận → đơn sang <b>Chờ xác nhận</b>.</p>
+              </div> : <p className="text-xs text-slate-600">💳 Đang chờ khách thanh toán qua <b>VNPay</b>. Hệ thống tự cập nhật khi VNPay báo kết quả; quá hạn sẽ tự hủy và hoàn kho.</p>
+            ) : <p className="text-slate-500">{selected.trangThai === 5 ? 'Đơn đã hoàn thành.' : selected.trangThai === 6 ? 'Đơn đã hủy (đã hoàn kho).' : '—'}</p>}
             {selected.trangThai === 3 && Number(selected.conPhaiTra) > 0 && <p className="text-xs text-amber-700">💵 Thu tiền COD khi giao xong: bấm <b>Thanh toán</b> để ghi nhận {money(selected.conPhaiTra)}, sau đó bấm <b>Giao thành công</b>.</p>}
             {selected.trangThai === 7 && <p className="text-xs text-slate-500">Kiểm tra hàng & thông tin người nhận rồi xác nhận. Không xử lý được thì bấm <b>Hủy hóa đơn</b> (tự hoàn kho).</p>}
           </div>
         </div>}
         <div className="overflow-x-auto"><table className="w-full min-w-[550px] text-sm"><thead className="text-xs text-slate-500"><tr><th className="py-3 text-left">Sản phẩm</th><th className="py-3 text-left">Mã chi tiết</th><th className="py-3 text-center">SL</th><th className="py-3 text-right">Đơn giá</th><th className="py-3 text-right">Thành tiền</th></tr></thead><tbody className="divide-y divide-slate-100">{(selected.chiTiet || []).map((item, i) => <tr key={item.id || i}><td className="py-3 font-medium">{item.tenSanPham} <span className="text-xs text-slate-500">{item.mauSac} / {item.kichThuoc}</span></td><td className="py-3 font-mono text-xs text-slate-500">{item.maChiTiet}</td><td className="py-3 text-center">{item.soLuong}</td><td className="py-3 text-right">{money(item.donGia)}</td><td className="py-3 text-right font-semibold">{money(item.thanhTien)}</td></tr>)}</tbody></table></div>
-        <div className="mt-4 grid gap-2 border-t border-slate-100 pt-4 text-sm sm:ml-auto sm:max-w-sm"><div className="flex justify-between"><span className="text-slate-500">Tổng tiền</span><b>{money(selected.tongTien)}</b></div><div className="flex justify-between"><span className="text-slate-500">Giảm giá</span><b>- {money(selected.tienGiam)}</b></div>{isOnline(selected) && <div className="flex justify-between"><span className="text-slate-500">Phí vận chuyển</span><b>{Number(selected.phiVanChuyen) > 0 ? money(selected.phiVanChuyen) : 'Miễn phí'}</b></div>}<div className="flex justify-between"><span className="text-slate-500">Đã thanh toán</span><b className="text-emerald-700">{money(selected.daThanhToan)}</b></div><div className="flex justify-between border-t pt-2 text-base"><b>Còn phải trả</b><b className="text-violet-700">{money(selected.conPhaiTra)}</b></div></div>
+        <div className="mt-4 grid gap-2 border-t border-slate-100 pt-4 text-sm sm:ml-auto sm:max-w-sm"><div className="flex justify-between"><span className="text-slate-500">Tổng tiền</span><b>{money(selected.tongTien)}</b></div><div className="flex justify-between"><span className="text-slate-500">Giảm giá</span><b>- {money(selected.tienGiam)}</b></div>{isOnline(selected) && <div className="flex justify-between"><span className="text-slate-500">Phí vận chuyển</span><b>{money(selected.phiVanChuyen)}</b></div>}<div className="flex justify-between"><span className="text-slate-500">Đã thanh toán</span><b className="text-emerald-700">{money(selected.daThanhToan)}</b></div><div className="flex justify-between border-t pt-2 text-base"><b>Còn phải trả</b><b className="text-violet-700">{money(selected.conPhaiTra)}</b></div></div>
         <div className="mt-5 border-t border-slate-100 pt-4"><h3 className="mb-2 font-bold">Lịch sử thanh toán</h3>{payments.length ? <div className="space-y-2">{payments.map(p => <div key={p.id} className="flex flex-wrap justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2 text-sm"><span>{p.tenHinhThuc} · {dateText(p.ngayThanhToan)} {p.maGiaoDich ? `· ${p.maGiaoDich}` : ''}</span><b>{money(p.soTien)}</b></div>)}</div> : <p className="text-sm text-slate-500">Chưa có giao dịch thanh toán.</p>}</div>
         {selected.trangThai === 1 && !isOnline(selected) && <div className="mt-4 flex flex-wrap items-center gap-2 text-sm"><span className="text-slate-500">Cập nhật tiến độ:</span><select disabled={busy} onChange={e => changeStatus(e.target.value)} value={selected.trangThai} className="rounded-lg border border-slate-200 px-3 py-2"><option value="1">Đã thanh toán</option><option value="2">Đang chuẩn bị</option><option value="3">Đang giao</option><option value="5">Hoàn thành</option></select></div>}
       </div>}

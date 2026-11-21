@@ -29,6 +29,12 @@ export default function OrderDetailModal({ order, onClose }) {
           <div className="flex justify-between"><span>Địa chỉ giao hàng:</span><b className="text-slate-800 text-right max-w-xs">{order.address}</b></div>
           <div className="flex justify-between"><span>Ghi chú đơn hàng:</span><span className="text-slate-800">{order.note || 'Không có'}</span></div>
           <div className="flex justify-between"><span>Phương thức thanh toán:</span><b className="text-slate-800">{order.paymentMethod}</b></div>
+          {order.subtotal > 0 && (
+            <div className="flex justify-between"><span>Tiền hàng:</span><span className="text-slate-800">{formatVND(order.subtotal)}</span></div>
+          )}
+          <div className="flex justify-between"><span>Phí vận chuyển:</span>
+            <span className="text-slate-800">{formatVND(order.shippingFee)}</span>
+          </div>
           <div className="flex justify-between text-sm font-black text-slate-900 pt-2 border-t border-slate-100">
             <span>Tổng thanh toán:</span><span className="text-amber-600">{formatVND(order.total)}</span>
           </div>
