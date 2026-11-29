@@ -12,6 +12,7 @@ import BillK80Modal from "./BillK80Modal.jsx";
 import InvoicePaymentTab from "./InvoicePaymentTab.jsx";
 import KhuyenMaiPage from "./KhuyenMaiPage.jsx";
 import BannerPage from "./BannerPage.jsx";
+import DanhGiaPage from "./DanhGiaPage.jsx";
 
 const fmtMoney = (v) => Number(v ?? 0).toLocaleString('vi-VN') + '₫';
 
@@ -240,6 +241,15 @@ export default function AdminPos({ session: propSession, onLogout: propLogout })
             >
               <span>🔄</span>
               <span>Đổi Trả Hàng (7 ngày)</span>
+            </button>
+            <button
+              onClick={() => setActiveTab('reviews')}
+              className={`w-full flex items-center space-x-2.5 px-3 py-2.5 rounded-xl text-xs font-bold transition ${
+                activeTab === 'reviews' ? 'bg-[#c6f500] text-black shadow' : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'
+              }`}
+            >
+              <span>⭐</span>
+              <span>Đánh Giá Sản Phẩm</span>
             </button>
             <button
               onClick={() => setActiveTab('chat')}
@@ -558,6 +568,7 @@ export default function AdminPos({ session: propSession, onLogout: propLogout })
           {activeTab === 'customer' && <KhachHangPage isAdmin={isAdmin} />}
           {activeTab === 'promotion' && isAdmin && <KhuyenMaiPage />}
           {activeTab === 'banner' && isAdmin && <BannerPage />}
+          {activeTab === 'reviews' && <DanhGiaPage />}
           {activeTab === 'employee' && <NhanVienPage isAdmin={isAdmin} />}
 
           {/* TAB 3: ORDERS MANAGEMENT — hóa đơn & thanh toán */}

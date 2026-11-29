@@ -10,6 +10,8 @@ import SizeChartModal from './components/modals/SizeChartModal';
 import ImageSlider from './components/ImageSlider';
 import HtmlContent from './components/HtmlContent';
 import SportSpecs from './components/SportSpecs';
+import ProductReviews from './components/reviews/ProductReviews';
+import { StarDisplay } from './components/reviews/Stars';
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api';
 
@@ -49,6 +51,9 @@ export default function ProductPage() {
 
   // Add-to-cart feedback
   const [added, setAdded] = useState(false);
+
+  // Tổng quan đánh giá (ProductReviews báo lên) — hiện cạnh tên sản phẩm như Shopee
+  const [rating, setRating] = useState(null);
 
   // ── Fetch ─────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -261,6 +266,18 @@ export default function ProductPage() {
                   <h1 className="mt-1 text-2xl sm:text-3xl font-black text-slate-900 leading-snug">
                     {product.tenSanPham ?? product.name}
                   </h1>
+                  <a href="#danh-gia" className="mt-2 inline-flex items-center gap-2 text-sm hover:opacity-80">
+                    {rating?.tongSo > 0 ? (
+                      <>
+                        <span className="font-bold text-slate-900">{rating.diemTrungBinh.toFixed(1)}</span>
+                        <StarDisplay value={rating.diemTrungBinh} size={14} />
+                        <span className="text-slate-300">|</span>
+                        <span className="text-slate-600"><b className="underline underline-offset-2">{rating.tongSo}</b> Đánh giá</span>
+                      </>
+                    ) : (
+                      <span className="text-slate-400">Chưa có đánh giá</span>
+                    )}
+                  </a>
                 </div>
 
                 {/* Giá */}
@@ -471,6 +488,9 @@ export default function ProductPage() {
             ) : null}
           </div>
         </div>
+
+        {/* Đánh giá sản phẩm (kiểu Shopee) */}
+        {product && <ProductReviews key={id} sanPhamId={id} onSummary={setRating} />}
       </main>
 
       <Footer

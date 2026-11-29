@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import donHangApi from '../../../../api/donHangApi';
 import { formatVND } from '../../utils';
+import ReviewOrderModal from '../reviews/ReviewOrderModal';
 
 /** Cùng quy tắc lọc với hooks/useOrders.js ('Đã giao' khớp mọi trạng thái bắt đầu bằng "Đã giao"). */
 export const matchOrderFilter = (order, filterId) => {
@@ -33,6 +34,8 @@ export default function OrderCard({ order, onView, onEdit, onCancel }) {
   const [showPay, setShowPay] = useState(false);
   const [paying, setPaying] = useState(false);
   const [payError, setPayError] = useState('');
+  const [showReview, setShowReview] = useState(false);
+  const daGiao = order.trangThai === 5; // Hoàn thành → được đánh giá (như Shopee)
 
   // VietQR đang dùng → mở lại trang QR; còn lại tạo giao dịch mới (link VNPay mới / QR mới)
   const payWith = async (pt) => {
@@ -175,6 +178,16 @@ export default function OrderCard({ order, onView, onEdit, onCancel }) {
               )}
             </>
           )}
+          {daGiao && (
+            <button
+              type="button"
+              onClick={() => setShowReview(true)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-400 text-slate-900 font-bold hover:bg-amber-500 transition shadow-sm"
+              title="Đánh giá sản phẩm đã mua"
+            >
+              <span aria-hidden="true">★</span> Đánh giá
+            </button>
+          )}
           <button
             type="button"
             onClick={() => onView(order)}
@@ -184,6 +197,7 @@ export default function OrderCard({ order, onView, onEdit, onCancel }) {
           </button>
         </div>
       </footer>
+      {showReview && <ReviewOrderModal order={order} onClose={() => setShowReview(false)} />}
     </article>
   );
 }
