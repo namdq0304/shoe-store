@@ -49,6 +49,8 @@ export default function CheckoutPage() {
   const subtotal = useCartStore((s) => s.subtotal);
   const itemCount = useCartStore((s) => s.itemCount);
   const appliedVoucher = useCartStore((s) => s.appliedVoucher);
+  const discountAmount = useCartStore((s) => s.discountAmount);
+  const removeVoucher = useCartStore((s) => s.removeVoucher);
   const fetchCart = useCartStore((s) => s.fetchCart);
 
   const { addresses, loading, save } = useAddresses(!!session);
@@ -62,6 +64,7 @@ export default function CheckoutPage() {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [placed, setPlaced] = useState(false);
+  const [successOrder, setSuccessOrder] = useState(null); // đơn COD vừa đặt thành công → hiện hộp xác nhận
   // Cấu hình thanh toán (sandbox / thật, VNPay đã cấu hình chưa, thẻ test sandbox)
   const [payCfg, setPayCfg] = useState(null);
   useEffect(() => { donHangApi.cauHinhThanhToan().then(setPayCfg).catch(() => setPayCfg(null)); }, []);
@@ -108,7 +111,9 @@ export default function CheckoutPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, selectedId, newAddr.tinhThanh, newAddr.phuongXa, cartKey, session]);
   const phiShip = ship ? Number(ship.phiVanChuyen) : 0;
-  const tongThanhToan = subtotal + phiShip;
+  // Voucher chỉ gửi lên khi đủ điều kiện đơn tối thiểu (server kiểm tra lại + tự tính tiền giảm)
+  const voucherDung = appliedVoucher && discountAmount > 0 ? appliedVoucher : null;
+  const tongThanhToan = Math.max(0, subtotal - (voucherDung ? discountAmount : 0)) + phiShip;
 
   const handleNavigate = (item) => {
     if (item.tab) navigate('/', { state: { activeTab: item.tab } });
@@ -158,7 +163,9 @@ export default function CheckoutPage() {
         ...body, ghiChu: note.trim() || null, phuongThucThanhToan: payment, tongTienDuKien: subtotal,
         // Phí ship khách đang thấy — server tính lại, lệch thì báo (null = chưa có báo giá, để server tự tính)
         phiVanChuyenDuKien: ship ? Number(ship.phiVanChuyen) : null,
+        maKhuyenMai: voucherDung ? voucherDung.maKhuyenMai : null,
       });
+      if (appliedVoucher) removeVoucher(); // mã đã dùng cho đơn này
       const order = res?.donHang || res;
       const tt = res?.thanhToan;
       setPlaced(true);
@@ -173,11 +180,7 @@ export default function CheckoutPage() {
         navigate(`/thanh-toan/chuyen-khoan/${order.id}`, { replace: true, state: { thanhToan: tt, donHang: order } });
         return;
       }
-      alert(
-        `🎉 ĐẶT HÀNG THÀNH CÔNG!\nMã đơn hàng: #${order.maHoaDon}\nTổng thanh toán: ${formatVND(order.thanhTien)}\n` +
-        'Shop sẽ xác nhận đơn sớm. Theo dõi đơn tại Tài khoản → Đơn hàng của tôi.'
-      );
-      navigate('/', { state: { activeTab: 'customer', subTab: 'orders' } });
+      setSuccessOrder(order); // hiện hộp xác nhận đặt hàng thành công
     } catch (err) {
       setSubmitError(err.message || 'Đặt hàng thất bại, vui lòng thử lại!');
       fetchCart?.(); // tồn kho / giá có thể đã đổi → tải lại giỏ
@@ -361,27 +364,12 @@ export default function CheckoutPage() {
                       />
                       <span>
                         <span className="font-bold">{m.icon} {m.label}</span>
-                        {m.id !== 'COD' && (m.id === 'VNPAY' ? payCfg?.vnpaySandbox : payCfg?.sandbox) && (
-                          <span className="ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[9px] font-black align-middle">🧪 SANDBOX</span>
-                        )}
                         <span className="block text-[10px] text-slate-500 mt-0.5">{off ? 'Chưa khả dụng' : m.desc}</span>
                       </span>
                     </label>
                     );
                   })}
                 </div>
-                {payment === 'VNPAY' && payCfg?.vnpayTheTest && (
-                  <div className="mt-2 p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900">
-                    <p className="font-black mb-1">🧪 Môi trường thử nghiệm VNPay — dùng thẻ test, không trừ tiền thật:</p>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-0.5 font-mono">
-                      <span>Ngân hàng: <b>{payCfg.vnpayTheTest.nganHang}</b></span>
-                      <span className="col-span-2">Số thẻ: <b>{payCfg.vnpayTheTest.soThe}</b></span>
-                      <span>Chủ thẻ: <b>{payCfg.vnpayTheTest.tenChuThe}</b></span>
-                      <span>Ngày phát hành: <b>{payCfg.vnpayTheTest.ngayPhatHanh}</b></span>
-                      <span>OTP: <b>{payCfg.vnpayTheTest.otp}</b></span>
-                    </div>
-                  </div>
-                )}
                 {payment === 'VIETQR' && payCfg?.sandbox && (
                   <p className="mt-2 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900">
                     🧪 Chế độ thử nghiệm: ở trang mã QR có nút <b>“Giả lập ngân hàng báo đã nhận tiền”</b> — không cần chuyển khoản thật.
@@ -428,9 +416,19 @@ export default function CheckoutPage() {
                     <span>Tạm tính ({itemCount} món):</span>
                     <span className="font-bold text-slate-800">{formatVND(subtotal)}</span>
                   </div>
-                  {appliedVoucher && (
-                    <p className="text-[11px] text-amber-600 bg-amber-50 border border-amber-100 rounded-xl p-2">
-                      Voucher {appliedVoucher.code} chưa áp dụng được cho đơn đặt online.
+                  {voucherDung ? (
+                    <div className="flex justify-between text-emerald-600 font-bold">
+                      <span>Giảm giá ({voucherDung.maKhuyenMai}):</span>
+                      <span>−{formatVND(discountAmount)}</span>
+                    </div>
+                  ) : appliedVoucher ? (
+                    <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-100 rounded-xl p-2">
+                      Mã {appliedVoucher.maKhuyenMai} cần đơn từ {formatVND(Number(appliedVoucher.donToiThieu))} — chưa được áp dụng.{' '}
+                      <Link to="/gio-hang" className="font-bold underline">Đổi mã</Link>
+                    </p>
+                  ) : (
+                    <p className="text-[11px] text-slate-400">
+                      Có mã giảm giá? <Link to="/gio-hang" className="font-bold text-indigo-600 hover:underline">Nhập ở giỏ hàng</Link>
                     </p>
                   )}
                   <div className="flex justify-between gap-2 text-slate-600">
@@ -492,6 +490,36 @@ export default function CheckoutPage() {
       </main>
 
       <Footer onSelectTab={() => navigate('/')} onSelectBrand={() => navigate('/')} onOpenSizeChart={() => {}} />
+
+      {successOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4" role="dialog" aria-modal="true" aria-labelledby="order-success-title">
+          <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl p-6 sm:p-7 text-center">
+            <div className="mx-auto w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-3xl font-black">✓</div>
+            <h2 id="order-success-title" className="mt-4 text-lg font-black text-slate-900">Đặt hàng thành công!</h2>
+            <p className="mt-1 text-xs text-slate-500">Cảm ơn bạn đã mua hàng. Shop sẽ xác nhận đơn sớm.</p>
+            <div className="mt-5 rounded-2xl bg-slate-50 border border-slate-200 p-4 text-xs text-left space-y-2">
+              <div className="flex justify-between gap-3"><span className="text-slate-500">Mã đơn hàng</span><b className="font-mono text-indigo-700">#{successOrder.maHoaDon}</b></div>
+              <div className="flex justify-between gap-3"><span className="text-slate-500">Thanh toán</span><b>Khi nhận hàng (COD)</b></div>
+              <div className="flex justify-between gap-3 pt-2 border-t border-slate-200"><span className="text-slate-500">Tổng thanh toán</span><b className="text-base text-rose-600">{formatVND(successOrder.thanhTien)}</b></div>
+            </div>
+            <div className="mt-6 flex flex-col sm:flex-row gap-2">
+              <button
+                onClick={() => navigate('/', { replace: true })}
+                className="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-50"
+              >
+                Tiếp tục mua sắm
+              </button>
+              <button
+                autoFocus
+                onClick={() => navigate('/', { replace: true, state: { activeTab: 'customer', subTab: 'orders' } })}
+                className="flex-1 px-4 py-2.5 rounded-xl bg-indigo-600 text-white font-bold text-xs hover:bg-indigo-700"
+              >
+                Xem đơn hàng
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

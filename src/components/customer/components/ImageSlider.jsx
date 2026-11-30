@@ -72,8 +72,10 @@ export default function ImageSlider({
     const container = thumbsRef.current;
     if (!container) return;
     const thumb = container.children[active];
+    // Chỉ cuộn ngang trong dải thumbnail — scrollIntoView sẽ kéo cả trang theo
     if (thumb) {
-      thumb.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+      const cr = container.getBoundingClientRect(); const tr = thumb.getBoundingClientRect();
+      container.scrollTo({ left: container.scrollLeft + (tr.left - cr.left) - (cr.width - tr.width) / 2, behavior: 'smooth' });
     }
   }, [active]);
 

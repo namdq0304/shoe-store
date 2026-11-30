@@ -55,6 +55,12 @@ export default function ProductPage() {
   // Tổng quan đánh giá (ProductReviews báo lên) — hiện cạnh tên sản phẩm như Shopee
   const [rating, setRating] = useState(null);
 
+  // Mở trang sản phẩm → luôn lên đầu trang (trước đây giữ vị trí cuộn của trang trước nên rơi vào phần đánh giá).
+  // Chỉ khi link có #danh-gia mới để trình duyệt nhảy tới phần đánh giá.
+  useEffect(() => {
+    if (window.location.hash !== '#danh-gia') window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  }, [id]);
+
   // ── Fetch ─────────────────────────────────────────────────────────────────
   useEffect(() => {
     if (!id) return;

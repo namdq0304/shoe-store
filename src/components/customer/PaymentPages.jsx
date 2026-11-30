@@ -191,7 +191,7 @@ export function VietQrPaymentPage() {
           </div>
           {info?.sandbox && (
             <div className="p-3 rounded-2xl bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-2">
-              <span className="text-amber-900"><b>🧪 SANDBOX</b> — tài khoản nhận là tài khoản thử nghiệm. Bấm để giả lập ngân hàng báo đã nhận tiền (thay cho chuyển khoản thật).</span>
+              <span className="text-amber-900">🧪 Tài khoản nhận là tài khoản thử nghiệm. Bấm để giả lập ngân hàng báo đã nhận tiền (thay cho chuyển khoản thật).</span>
               <button onClick={giaLapNhanTien} disabled={sbLoading}
                 className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-black disabled:opacity-50">
                 {sbLoading ? 'Đang giả lập…' : '🧪 Giả lập ngân hàng báo đã nhận tiền'}

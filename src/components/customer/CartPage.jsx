@@ -1,6 +1,8 @@
-import { useState ,useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useCartStore, useAuthStore } from '../../store';
+import { moTaVoucher } from '../../store/useCartStore';
+import khuyenMaiApi from '../../api/khuyenMaiApi';
 import { formatVND, toSrc } from './utils';
 import Footer from '../Footer';
 import StoreHeader from './components/StoreHeader';
@@ -24,6 +26,7 @@ export default function CartPage() {
   const appliedVoucher  = useCartStore((s) => s.appliedVoucher);
   const setVoucherCode  = useCartStore((s) => s.setVoucherCode);
   const applyVoucher    = useCartStore((s) => s.applyVoucher);
+  const removeVoucher   = useCartStore((s) => s.removeVoucher);
   const updateQty       = useCartStore((s) => s.updateQty);
   const removeFromCart  = useCartStore((s) => s.removeFromCart);
   const clearCart       = useCartStore((s) => s.clearCart);
@@ -41,11 +44,45 @@ export default function CartPage() {
     }
   };
 
-  const handleApplyVoucher = (e) => {
-    e.preventDefault();
-    const result = applyVoucher();
-    setVoucherFeedback(result);
-    setTimeout(() => setVoucherFeedback(null), 4000);
+  // ── Voucher ──────────────────────────────────────────────────────────────
+  const [applying, setApplying] = useState(false);
+  const [khaDung, setKhaDung] = useState([]);
+  const feedbackTimer = useRef(null);
+  const showFeedback = (fb) => {
+    setVoucherFeedback(fb);
+    clearTimeout(feedbackTimer.current);
+    feedbackTimer.current = setTimeout(() => setVoucherFeedback(null), 4000);
+  };
+  useEffect(() => () => clearTimeout(feedbackTimer.current), []);
+
+  // Danh sách voucher đang hiệu lực (công khai) — tải lại khi tạm tính đổi
+  useEffect(() => {
+    let alive = true;
+    const t = setTimeout(() => {
+      khuyenMaiApi.khaDung(subtotal)
+        .then((r) => { if (alive) setKhaDung(Array.isArray(r) ? r : []); })
+        .catch(() => { if (alive) setKhaDung([]); });
+    }, 300);
+    return () => { alive = false; clearTimeout(t); };
+  }, [subtotal]);
+
+  // Mã đã áp nhưng giỏ bớt hàng → chưa đạt đơn tối thiểu (giữ mã, nhắc mua thêm; không trừ tiền)
+  const voucherChuaDu = !!appliedVoucher && subtotal < Number(appliedVoucher.donToiThieu || 0);
+
+  const handleApplyVoucher = async (e, code) => {
+    e?.preventDefault();
+    if (applying) return;
+    setApplying(true);
+    try {
+      showFeedback(await applyVoucher(code));
+    } finally {
+      setApplying(false);
+    }
+  };
+
+  const handleRemoveVoucher = () => {
+    removeVoucher();
+    setVoucherFeedback(null);
   };
 
   const handleCheckoutClick = () => {
@@ -337,28 +374,53 @@ export default function CartPage() {
                 </h2>
 
                 {/* Form Voucher */}
-                <form onSubmit={handleApplyVoucher} className="space-y-2">
-                  <label className="block text-xs font-bold text-slate-700">Mã giảm giá / Voucher</label>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      placeholder="Nhập mã (KICKS100K, VIBEFLOW50K)"
-                      value={voucherCode}
-                      onChange={(e) => setVoucherCode(e.target.value)}
-                      className="flex-1 bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-indigo-500 focus:bg-white transition uppercase font-semibold"
-                    />
-                    <button
-                      type="submit"
-                      className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs rounded-xl transition shadow-sm"
-                    >
-                      Áp dụng
-                    </button>
-                  </div>
+                <div className="space-y-2">
+                  <label htmlFor="voucher-input" className="block text-xs font-bold text-slate-700">Mã giảm giá / Voucher</label>
+
+                  {appliedVoucher ? (
+                    /* Đã áp mã: thẻ voucher + nút gỡ */
+                    <div className={`flex items-start gap-3 p-3 rounded-xl border ${voucherChuaDu ? 'border-amber-200 bg-amber-50' : 'border-emerald-200 bg-emerald-50'}`}>
+                      <span className="text-lg leading-none">🎟️</span>
+                      <div className="min-w-0 flex-1">
+                        <p className="font-mono text-xs font-black text-slate-900">{appliedVoucher.maKhuyenMai}</p>
+                        <p className="text-[11px] text-slate-600">{appliedVoucher.tenKhuyenMai}</p>
+                        <p className="text-[11px] text-slate-500">{moTaVoucher(appliedVoucher)}</p>
+                        {voucherChuaDu && (
+                          <p className="mt-1 text-[11px] font-bold text-amber-700">
+                            Mua thêm {formatVND(Number(appliedVoucher.donToiThieu) - subtotal)} để dùng mã này.
+                          </p>
+                        )}
+                      </div>
+                      <button type="button" onClick={handleRemoveVoucher} className="text-[11px] font-bold text-slate-500 hover:text-red-600">
+                        Gỡ
+                      </button>
+                    </div>
+                  ) : (
+                    <form onSubmit={handleApplyVoucher} className="flex gap-2">
+                      <input
+                        id="voucher-input"
+                        type="text"
+                        placeholder="Nhập mã giảm giá"
+                        value={voucherCode}
+                        onChange={(e) => setVoucherCode(e.target.value.toUpperCase())}
+                        maxLength={50}
+                        className="flex-1 min-w-0 bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs text-slate-800 placeholder-slate-400 placeholder:normal-case focus:outline-none focus:border-indigo-500 focus:bg-white transition uppercase font-semibold"
+                      />
+                      <button
+                        type="submit"
+                        disabled={applying || !voucherCode.trim() || cart.length === 0}
+                        className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-black text-xs rounded-xl transition shadow-sm"
+                      >
+                        {applying ? 'Đang kiểm tra…' : 'Áp dụng'}
+                      </button>
+                    </form>
+                  )}
 
                   {voucherFeedback && (
                     <div
+                      role="status"
                       className={`text-xs p-2.5 rounded-xl font-bold ${
-                        voucherFeedback.success
+                        voucherFeedback.ok
                           ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                           : 'bg-red-50 text-red-600 border border-red-200'
                       }`}
@@ -367,10 +429,40 @@ export default function CartPage() {
                     </div>
                   )}
 
-                  <div className="text-[11px] text-slate-400 bg-slate-50 p-2.5 rounded-xl border border-slate-200/60 leading-relaxed">
-                    💡 <b>Gợi ý:</b> Nhập mã <code className="text-indigo-600 font-bold">KICKS100K</code> giảm 100.000₫ cho đơn từ 2 triệu.
-                  </div>
-                </form>
+                  {/* Voucher đang có hiệu lực (từ /khuyen-mai/kha-dung) — bấm để áp dụng */}
+                  {!appliedVoucher && khaDung.length > 0 && (
+                    <div className="space-y-1.5 pt-1">
+                      <p className="text-[11px] font-bold text-slate-500">Voucher dành cho bạn</p>
+                      <div className="max-h-56 overflow-y-auto space-y-1.5 pr-0.5">
+                        {khaDung.map((v) => {
+                          const hetLuot = v.soLuong != null && Number(v.soLuongDaDung) >= Number(v.soLuong);
+                          const chuaDu = subtotal < Number(v.donToiThieu || 0);
+                          const disabled = applying || hetLuot || chuaDu || cart.length === 0;
+                          return (
+                            <button
+                              key={v.id}
+                              type="button"
+                              disabled={disabled}
+                              onClick={() => handleApplyVoucher(null, v.maKhuyenMai)}
+                              className="w-full flex items-center gap-2 text-left p-2.5 rounded-xl border border-dashed border-indigo-200 bg-indigo-50/40 hover:border-indigo-400 hover:bg-indigo-50 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:border-indigo-200 transition"
+                            >
+                              <div className="min-w-0 flex-1">
+                                <p className="font-mono text-[11px] font-black text-indigo-700">{v.maKhuyenMai}</p>
+                                <p className="text-[11px] text-slate-600 line-clamp-1">{moTaVoucher(v)}</p>
+                                {(hetLuot || chuaDu) && (
+                                  <p className="text-[10px] text-slate-400">
+                                    {hetLuot ? 'Đã hết lượt' : `Mua thêm ${formatVND(Number(v.donToiThieu) - subtotal)}`}
+                                  </p>
+                                )}
+                              </div>
+                              {!disabled && <span className="shrink-0 text-[11px] font-black text-indigo-600">Dùng</span>}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
 
                 <hr className="border-slate-100" />
 
@@ -383,22 +475,22 @@ export default function CartPage() {
 
                   {discountAmount > 0 && (
                     <div className="flex justify-between text-emerald-600 font-bold">
-                      <span>Giảm giá voucher:</span>
+                      <span>Giảm giá ({appliedVoucher?.maKhuyenMai}):</span>
                       <span>−{formatVND(discountAmount)}</span>
                     </div>
                   )}
 
                   <div className="flex justify-between text-slate-600">
                     <span>Phí vận chuyển:</span>
-                    <span className="font-bold text-emerald-600">Miễn phí (Freeship)</span>
+                    <span className="text-slate-400">Tính ở bước thanh toán</span>
                   </div>
 
                   <hr className="border-slate-100" />
 
                   <div className="flex justify-between items-baseline pt-1">
                     <div>
-                      <span className="text-sm font-black text-slate-900 block">Tổng thanh toán:</span>
-                      <span className="text-[11px] text-slate-400">Đã bao gồm thuế VAT</span>
+                      <span className="text-sm font-black text-slate-900 block">Tạm tính:</span>
+                      <span className="text-[11px] text-slate-400">Chưa gồm phí vận chuyển</span>
                     </div>
                     <span className="text-2xl font-black text-amber-600 tracking-tight">
                       {formatVND(total)}

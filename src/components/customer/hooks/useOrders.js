@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuthStore, useOrderStore } from '../../../store';
 import donHangApi from '../../../api/donHangApi';
+import { toSrc } from '../utils';
 
 /** HOA_DON.trang_thai (backend HoaDonService) → nhãn hiển thị cho khách */
 export const ORDER_STATUS_LABEL = {
@@ -32,11 +33,16 @@ export const mapServerOrder = (h) => ({
     color: c.mauSac,
     qty: c.soLuong,
     price: Number(c.donGia) || 0,
+    image: c.hinhAnh ? toSrc(c.hinhAnh) : null,
+    code: c.maSanPham || '',
   })),
-  image: null,
+  image: (h.chiTiet || []).map((c) => c.hinhAnh).filter(Boolean).map(toSrc)[0] || null,
+  lichSu: h.lichSu || [],
+  online: h.loaiHoaDon === 'ONLINE',
   date: formatDate(h.ngayTao),
   total: Number(h.thanhTien) || 0,
   shippingFee: Number(h.phiVanChuyen) || 0,
+  discount: Number(h.tienGiam) || 0,
   subtotal: Number(h.tongTien) || 0,
   recipientName: h.tenNguoiNhan,
   phone: h.sdtNguoiNhan,

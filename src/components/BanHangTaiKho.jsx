@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import axiosClient from '../api/axiosClient';
 import BillK80Modal from './BillK80Modal.jsx';
 import Pagination from './Pagination.jsx';
+import PosCustomerPicker from './PosCustomerPicker.jsx';
 
 // Địa chỉ backend để hiển thị ảnh (urlAnh dạng "/api/hinh-anh/file/xxx.jpg")
 const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080';
@@ -11,14 +12,22 @@ const fmtMoney = (v) => Number(v ?? 0).toLocaleString('vi-VN') + '₫';
 // Giỏ hàng lưu theo phiên trình duyệt → chuyển tab / F5 không mất hóa đơn đang bán
 const STORAGE_KEY = 'vibeflow_pos_bills';
 // vnpay: { hoaDonId, maHoaDon, thanhTien, paymentUrl } khi đang chờ khách thanh toán VNPay
-const emptyBill = () => ({ items: [], maKhuyenMai: '', phuongThuc: 'TIEN_MAT', tienKhachDua: '', maGiaoDich: '', qr: null, vnpay: null });
+// khachHang: { id, hoTen, sdt, maKhachHang } | null (null = khách lẻ)
+const emptyBill = () => ({ items: [], khachHang: null, maKhuyenMai: '', phuongThuc: 'TIEN_MAT', tienKhachDua: '', maGiaoDich: '', qr: null, vnpay: null });
+// Số hóa đơn chờ tối đa được mở cùng lúc
+const MAX_BILLS = 10;
+// bills: { [số hóa đơn]: bill } — số hóa đơn là số nguyên dương, dùng làm nhãn "Hóa Đơn n"
 const loadBills = () => {
   try {
     const saved = JSON.parse(sessionStorage.getItem(STORAGE_KEY));
-    if (saved && saved[1] && saved[2]) return saved;
+    if (saved && typeof saved === 'object') {
+      const ok = Object.entries(saved).filter(([k, b]) => Number(k) > 0 && b && Array.isArray(b.items));
+      if (ok.length) return Object.fromEntries(ok.map(([k, b]) => [k, { ...emptyBill(), ...b }]));
+    }
   } catch { /* bỏ qua */ }
-  return { 1: emptyBill(), 2: emptyBill() };
+  return { 1: emptyBill() };
 };
+const billIds = (bills) => Object.keys(bills).map(Number).sort((a, b) => a - b);
 
 function useDebounced(value, delay = 350) {
   const [v, setV] = useState(value);
@@ -32,20 +41,51 @@ function useDebounced(value, delay = 350) {
  *   session — phiên đăng nhập hiện tại (dùng in tên thu ngân trên bill)
  */
 export default function BanHangTaiKho({ session }) {
-  // ── Hóa đơn (2 tab, mỗi tab có giỏ + KM + thanh toán riêng) ──────────────
-  const [activeBillTab, setActiveBillTab] = useState(1);
+  // ── Hóa đơn chờ (nhiều tab, mỗi tab có giỏ + KM + thanh toán riêng) ──────
   const [bills, setBills] = useState(loadBills);
-  const cur = bills[activeBillTab];
+  const ids = billIds(bills);
+  const [activeBillTab, setActiveBillTab] = useState(() => {
+    const saved = Number(sessionStorage.getItem(STORAGE_KEY + '_active'));
+    return saved && bills[saved] ? saved : billIds(bills)[0];
+  });
+  // Tab đang chọn không còn (vừa đóng) → chọn tab đầu tiên
+  const activeId = bills[activeBillTab] ? activeBillTab : ids[0];
+  const cur = bills[activeId];
   const patchBill = useCallback((patch) => {
     setBills((prev) => {
-      const b = prev[activeBillTab];
+      const b = prev[activeId];
+      if (!b) return prev;
       const next = typeof patch === 'function' ? patch(b) : { ...b, ...patch };
-      return { ...prev, [activeBillTab]: next };
+      return { ...prev, [activeId]: next };
     });
-  }, [activeBillTab]);
+  }, [activeId]);
   useEffect(() => {
-    try { sessionStorage.setItem(STORAGE_KEY, JSON.stringify(bills)); } catch { /* bỏ qua */ }
-  }, [bills]);
+    try {
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(bills));
+      sessionStorage.setItem(STORAGE_KEY + '_active', String(activeId));
+    } catch { /* bỏ qua */ }
+  }, [bills, activeId]);
+
+  // Tạo hóa đơn chờ mới: lấy số nhỏ nhất còn trống → nhãn luôn gọn (Hóa Đơn 1, 2, 3...)
+  const taoHoaDonMoi = () => {
+    if (ids.length >= MAX_BILLS) { alert(`Chỉ được mở tối đa ${MAX_BILLS} hóa đơn chờ cùng lúc!`); return; }
+    let n = 1;
+    while (bills[n]) n += 1;
+    setBills((prev) => ({ ...prev, [n]: emptyBill() }));
+    setActiveBillTab(n);
+  };
+
+  const dongHoaDon = (n) => {
+    const b = bills[n];
+    if (!b) return;
+    if (b.vnpay) { alert(`Hóa đơn ${n} đang chờ thanh toán VNPay — hãy hủy giao dịch trước khi đóng!`); return; }
+    if (b.items.length && !window.confirm(`Hóa đơn ${n} đang có ${b.items.length} sản phẩm. Đóng và bỏ hóa đơn này?`)) return;
+    if (ids.length === 1) { setBills({ [n]: emptyBill() }); return; } // luôn giữ ít nhất 1 hóa đơn
+    const pos = ids.indexOf(n);
+    const rest = ids.filter((x) => x !== n);
+    setBills((prev) => { const next = { ...prev }; delete next[n]; return next; });
+    if (activeId === n) setActiveBillTab(rest[Math.min(pos, rest.length - 1)]);
+  };
 
   // ── Lưới sản phẩm: lọc + phân trang ở backend ────────────────────────────
   const [posSearch, setPosSearch] = useState('');
@@ -71,6 +111,7 @@ export default function BanHangTaiKho({ session }) {
   const [bill, setBill] = useState(null);                 // dữ liệu bill sau thanh toán (modal in)
   const [dangXuLy, setDangXuLy] = useState(false);
   const [qrLoading, setQrLoading] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);  // modal xác nhận tạo hóa đơn
 
   // Danh mục / thương hiệu cho bộ lọc
   useEffect(() => {
@@ -209,6 +250,7 @@ export default function BanHangTaiKho({ session }) {
       const res = await axiosClient.post('/ban-hang/vnpay/tao-thanh-toan', {
         items: cur.items.map((x) => ({ chiTietId: x.chiTietId, soLuong: x.qty })),
         maKhuyenMai: cur.maKhuyenMai || null,
+        khachHangId: cur.khachHang?.id ?? null,
       });
       patchBill({ vnpay: res });
       if (w) w.location.href = res.paymentUrl; else moCuaSoVnPay(res.paymentUrl);
@@ -232,7 +274,7 @@ export default function BanHangTaiKho({ session }) {
   };
 
   // Hỏi trạng thái mọi hóa đơn đang chờ VNPay (kể cả tab không mở)
-  const choVnPay = [1, 2].filter((n) => bills[n].vnpay).map((n) => `${n}:${bills[n].vnpay.hoaDonId}`).join(',');
+  const choVnPay = ids.filter((n) => bills[n].vnpay).map((n) => `${n}:${bills[n].vnpay.hoaDonId}`).join(',');
   useEffect(() => {
     if (!choVnPay) return undefined;
     let dangHoi = false;
@@ -245,12 +287,12 @@ export default function BanHangTaiKho({ session }) {
           let res;
           try { res = await axiosClient.get(`/ban-hang/vnpay/${hoaDonId}/trang-thai`); } catch { continue; }
           if (res.trangThai === 'THANH_CONG') {
-            setBills((prev) => ({ ...prev, [tab]: emptyBill() }));
+            setBills((prev) => (prev[tab] ? { ...prev, [tab]: emptyBill() } : prev));
             setBill(res.bill);
             setReloadKey((k) => k + 1);
           } else if (res.trangThai === 'THAT_BAI') {
             // Giữ nguyên giỏ để thu ngân chọn cách thanh toán khác; hàng đã được backend hoàn kho
-            setBills((prev) => ({ ...prev, [tab]: { ...prev[tab], vnpay: null } }));
+            setBills((prev) => (prev[tab] ? { ...prev, [tab]: { ...prev[tab], vnpay: null } } : prev));
             setReloadKey((k) => k + 1);
             alert(`Hóa đơn ${tab}: thanh toán VNPay không thành công hoặc đã hết hạn. Giỏ hàng vẫn được giữ.`);
           }
@@ -264,19 +306,23 @@ export default function BanHangTaiKho({ session }) {
     return () => clearInterval(t);
   }, [choVnPay]);
 
-  // ── Thanh toán: lưu hóa đơn + mở modal in bill K80 ──────────────────────
-  const handlePosCheckout = async () => {
-    if (dangXuLy || cur.vnpay) return;
+  // ── Thanh toán: kiểm tra → modal xác nhận → lưu hóa đơn + mở modal in bill K80 ──
+  const handlePosCheckout = () => {
+    if (dangXuLy || cur.vnpay || confirmOpen) return;
     if (cur.items.length === 0) { alert('Hóa đơn trống!'); return; }
-    if (cur.phuongThuc === 'VNPAY') { await taoGiaoDichVnPay(); return; }
     if (cur.phuongThuc === 'TIEN_MAT' && (cur.tienKhachDua === '' || Number(cur.tienKhachDua) < billTotal)) {
       alert('Khách đưa chưa đủ tiền!'); return;
     }
     if (cur.phuongThuc === 'CHUYEN_KHOAN') {
       if (!cur.maGiaoDich.trim()) { alert('Vui lòng tạo mã QR hoặc nhập mã giao dịch!'); return; }
       if (cur.qr && !qrHopLe) { alert('Số tiền đã thay đổi — vui lòng tạo lại mã QR!'); return; }
-      if (!window.confirm(`Xác nhận đã nhận ${fmtMoney(billTotal)} chuyển khoản (nội dung: ${cur.maGiaoDich})?`)) return;
     }
+    setConfirmOpen(true);
+  };
+
+  const xacNhanTaoHoaDon = async () => {
+    setConfirmOpen(false);
+    if (cur.phuongThuc === 'VNPAY') { await taoGiaoDichVnPay(); return; }
     setDangXuLy(true);
     try {
       const res = await axiosClient.post('/ban-hang/thanh-toan', {
@@ -285,6 +331,7 @@ export default function BanHangTaiKho({ session }) {
         maKhuyenMai: cur.maKhuyenMai || null,
         tienKhachDua: cur.phuongThuc === 'TIEN_MAT' ? Number(cur.tienKhachDua) : null,
         maGiaoDich: cur.phuongThuc === 'CHUYEN_KHOAN' ? cur.maGiaoDich.trim() : null,
+        khachHangId: cur.khachHang?.id ?? null,
       });
       setBill(res); // axiosClient đã unwrap response.data
       patchBill(emptyBill());
@@ -404,16 +451,36 @@ export default function BanHangTaiKho({ session }) {
         {/* Dính theo màn hình khi cuộn lưới SP; cao tối đa = màn hình; nút thanh toán luôn ở đáy */}
         <div className="bg-white border border-slate-200 rounded-3xl flex flex-col h-fit lg:sticky lg:top-0 lg:self-start lg:max-h-[calc(100vh-7rem)] overflow-hidden print:hidden">
           <div className="flex-1 min-h-0 overflow-y-auto p-5 pb-3">
-            <div className="flex gap-2 border-b border-slate-200 pb-3 mb-3">
-              {[1, 2].map((n) => (
-                <button
-                  key={n}
-                  onClick={() => setActiveBillTab(n)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${activeBillTab === n ? 'bg-[#c6f500] text-black' : 'bg-slate-50 text-slate-500'}`}
-                >
-                  Hóa Đơn {n} ({bills[n].items.length})
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3 mb-3">
+              {ids.map((n) => {
+                const b = bills[n];
+                const active = activeId === n;
+                return (
+                  <div
+                    key={n}
+                    className={`flex items-center rounded-xl text-xs font-bold transition ${active ? 'bg-[#c6f500] text-black' : 'bg-slate-50 text-slate-500 hover:bg-slate-100'}`}
+                  >
+                    <button onClick={() => setActiveBillTab(n)} className="pl-3 pr-1 py-1.5" title={b.vnpay ? 'Đang chờ VNPay' : ''}>
+                      {b.vnpay && '⏳ '}Hóa Đơn {n} ({b.items.length})
+                    </button>
+                    <button
+                      onClick={() => dongHoaDon(n)}
+                      title={`Đóng hóa đơn ${n}`}
+                      className={`pr-2 pl-1 py-1.5 hover:text-red-600 ${active ? 'text-black/60' : 'text-slate-400'}`}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                );
+              })}
+              <button
+                onClick={taoHoaDonMoi}
+                disabled={ids.length >= MAX_BILLS}
+                title={ids.length >= MAX_BILLS ? `Tối đa ${MAX_BILLS} hóa đơn chờ` : 'Tạo hóa đơn chờ mới'}
+                className="px-3 py-1.5 rounded-xl text-xs font-bold border border-dashed border-slate-300 text-slate-600 hover:border-[#c6f500] hover:text-black disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                + Tạo hóa đơn
+              </button>
             </div>
 
             <div className={`space-y-2 max-h-[32vh] overflow-y-auto ${cur.vnpay ? "pointer-events-none opacity-60" : ""}`}>
@@ -442,6 +509,11 @@ export default function BanHangTaiKho({ session }) {
             </div>
 
           <div className="border-t border-slate-200 pt-4 mt-4">
+            {/* ── Khách hàng: tìm theo SĐT / tên, thêm nhanh khách mới; để trống = khách lẻ ── */}
+            <div className="mb-3">
+              <label className="block text-xs text-slate-700 font-bold mb-1.5">Khách hàng:</label>
+              <PosCustomerPicker value={cur.khachHang} onChange={(k) => patchBill({ khachHang: k })} disabled={!!cur.vnpay} />
+            </div>
             <div className="text-xs space-y-1.5">
               <div className="flex justify-between text-slate-500">
                 <span>Tạm tính hàng:</span>
@@ -519,7 +591,7 @@ export default function BanHangTaiKho({ session }) {
                   </div>
                 ) : (
                   <p className="pt-1 text-[11px] text-slate-500">
-                    Bấm thanh toán để mở cổng VNPay (QR, thẻ ATM, thẻ quốc tế). Thẻ test sandbox: NCB · 9704198526191432198 · NGUYEN VAN A · 07/15 · OTP 123456.
+                    Bấm thanh toán để mở cổng VNPay (QR, thẻ ATM, thẻ quốc tế). Thẻ test: NCB · 9704198526191432198 · NGUYEN VAN A · 07/15 · OTP 123456.
                   </p>
                 )
               ) : cur.phuongThuc === 'TIEN_MAT' ? (
@@ -652,6 +724,100 @@ export default function BanHangTaiKho({ session }) {
 
       {/* ── MODAL: BILL K80 — in hóa đơn sau thanh toán ── */}
       <BillK80Modal bill={bill} session={session} onClose={() => setBill(null)} />
+
+      {confirmOpen && (
+        <ConfirmTaoHoaDon
+          soHoaDon={activeId}
+          bill={cur}
+          subtotal={billSubtotal}
+          tienGiam={tienGiam}
+          total={billTotal}
+          tienThoi={tienThoi}
+          onCancel={() => setConfirmOpen(false)}
+          onConfirm={xacNhanTaoHoaDon}
+        />
+      )}
     </>
+  );
+}
+
+const TEN_PHUONG_THUC = { TIEN_MAT: '💵 Tiền mặt', CHUYEN_KHOAN: '🏦 Chuyển khoản', VNPAY: '💳 VNPay' };
+
+/** Modal xác nhận trước khi tạo hóa đơn tại quầy. Enter = xác nhận, Esc = quay lại. */
+function ConfirmTaoHoaDon({ soHoaDon, bill, subtotal, tienGiam, total, tienThoi, onCancel, onConfirm }) {
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onCancel(); }
+      if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); onConfirm(); }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [onCancel, onConfirm]);
+
+  const soLuong = bill.items.reduce((s, x) => s + x.qty, 0);
+  const vnpay = bill.phuongThuc === 'VNPAY';
+  const row = 'flex justify-between gap-3';
+
+  return (
+    <div className="fixed inset-0 z-[150] flex items-center justify-center bg-slate-950/50 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) onCancel(); }}>
+      <div role="dialog" aria-modal="true" aria-labelledby="confirm-hd-title" className="w-full max-w-md rounded-2xl bg-white p-5 text-xs shadow-2xl">
+        <div className="flex items-center gap-3 border-b border-slate-100 pb-3">
+          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-lime-100 text-lg">🧾</span>
+          <div>
+            <h2 id="confirm-hd-title" className="text-base font-black text-slate-900">Xác nhận tạo hóa đơn</h2>
+            <p className="text-slate-500">Hóa đơn {soHoaDon} · {bill.items.length} mặt hàng · {soLuong} sản phẩm</p>
+          </div>
+        </div>
+
+        <div className="mt-3 max-h-48 space-y-1.5 overflow-y-auto pr-1">
+          {bill.items.map((x, i) => (
+            <div key={i} className={row}>
+              <span className="min-w-0 text-slate-700">
+                <span className="line-clamp-1 font-semibold">{x.tenSanPham}</span>
+                <span className="text-[11px] text-slate-400">Size {x.tenKichThuoc} • {x.tenMau} × {x.qty}</span>
+              </span>
+              <span className="shrink-0 font-semibold">{fmtMoney(x.donGia * x.qty)}</span>
+            </div>
+          ))}
+        </div>
+
+        <div className="mt-3 space-y-1.5 rounded-xl bg-slate-50 p-3">
+          <div className={row}>
+            <span className="text-slate-500">Khách hàng</span>
+            <b className="text-right">{bill.khachHang ? `${bill.khachHang.hoTen} · ${bill.khachHang.sdt}` : 'Khách lẻ'}</b>
+          </div>
+          <div className={row}><span className="text-slate-500">Tạm tính</span><span>{fmtMoney(subtotal)}</span></div>
+          {tienGiam > 0 && (
+            <div className={row}>
+              <span className="text-slate-500">Giảm giá{bill.maKhuyenMai ? ` (${bill.maKhuyenMai})` : ''}</span>
+              <span className="text-emerald-600">-{fmtMoney(tienGiam)}</span>
+            </div>
+          )}
+          <div className={row}><span className="text-slate-500">Thanh toán</span><b>{TEN_PHUONG_THUC[bill.phuongThuc] || bill.phuongThuc}</b></div>
+          {bill.phuongThuc === 'TIEN_MAT' && (
+            <>
+              <div className={row}><span className="text-slate-500">Khách đưa</span><span>{fmtMoney(bill.tienKhachDua)}</span></div>
+              {tienThoi != null && <div className={row}><span className="text-slate-500">Tiền thối</span><b className="text-amber-600">{fmtMoney(tienThoi)}</b></div>}
+            </>
+          )}
+          {bill.phuongThuc === 'CHUYEN_KHOAN' && (
+            <div className={row}><span className="text-slate-500">Mã giao dịch</span><span className="font-mono">{bill.maGiaoDich}</span></div>
+          )}
+          <div className={`${row} border-t border-slate-200 pt-2 text-sm`}><b>Tổng cộng</b><b className="text-lime-700">{fmtMoney(total)}</b></div>
+        </div>
+
+        {bill.phuongThuc === 'CHUYEN_KHOAN' && (
+          <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-amber-800">Kiểm tra đã nhận đủ <b>{fmtMoney(total)}</b> chuyển khoản trước khi xác nhận.</p>
+        )}
+        {vnpay && <p className="mt-2 rounded-lg bg-sky-50 px-3 py-2 text-sky-800">Sau khi xác nhận, cổng VNPay sẽ mở để khách thanh toán.</p>}
+
+        <div className="mt-4 flex gap-2">
+          <button type="button" onClick={onCancel} className="flex-1 rounded-xl border border-slate-200 py-2.5 font-bold text-slate-600 hover:bg-slate-50">Quay lại (Esc)</button>
+          <button type="button" autoFocus onClick={onConfirm} className="flex-1 rounded-xl bg-lime-600 py-2.5 font-bold text-white hover:bg-lime-700">
+            {vnpay ? 'Xác nhận & mở VNPay' : 'Xác nhận tạo hóa đơn'} (Enter)
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }

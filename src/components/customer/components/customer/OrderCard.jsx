@@ -85,14 +85,15 @@ export default function OrderCard({ order, onView, onEdit, onCancel }) {
         {shown.map((it, idx) => (
           <div key={`${it.name}-${it.size}-${idx}`} className="flex items-center gap-3 px-4 sm:px-5 py-3">
             <div className="w-16 h-16 shrink-0 rounded-xl overflow-hidden bg-slate-100 border border-slate-200">
-              {idx === 0 && order.image ? (
-                <img src={order.image} alt="" className="w-full h-full object-cover" />
+              {it.image || (idx === 0 && order.image) ? (
+                <img src={it.image || order.image} alt={it.name} className="w-full h-full object-cover" loading="lazy" />
               ) : (
                 <div className="w-full h-full flex items-center justify-center text-2xl text-slate-300">👟</div>
               )}
             </div>
             <div className="flex-1 min-w-0">
               <p className="font-bold text-sm text-slate-900 line-clamp-1">{it.name}</p>
+              {it.code && <p className="font-mono text-[10px] text-slate-400">Mã SP: {it.code}</p>}
               <p className="text-slate-500 mt-0.5">
                 Phân loại: Size {it.size}{it.color ? ` · ${it.color}` : ''}
               </p>

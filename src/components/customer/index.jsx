@@ -111,7 +111,7 @@ export default function OnlineStore2({ session: propSession, onLogout: propLogou
     navigate('/gio-hang');
   };
 
-  const handleApplyVoucher = () => alert(cartState.applyVoucher().message);
+  const handleApplyVoucher = async () => alert((await cartState.applyVoucher()).message);
 
   const handleCancelOrder = async (reason) => {
     const order = cancelingOrder;

@@ -36,6 +36,7 @@ export default function BillK80Modal({ bill, session, onClose }) {
           <div>#{bill.maHoaDon}</div>
           <div>{new Date(bill.ngayTao).toLocaleString('vi-VN')}</div>
           <div>Thu ngân: {session?.hoTen || session?.name || '—'}</div>
+          <div>Khách hàng: {bill.tenKhachHang ? `${bill.tenKhachHang}${bill.sdtKhachHang ? ` - ${bill.sdtKhachHang}` : ''}` : 'Khách lẻ'}</div>
         </div>
         <div className="border-t border-dashed border-black my-2"></div>
         {bill.danhSach.map((l, i) => (

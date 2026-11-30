@@ -41,7 +41,7 @@ export default function CartDrawer({
           <div className="flex gap-2">
             <input
               type="text"
-              placeholder="Mã voucher (KICKS100K)"
+              placeholder="Nhập mã giảm giá"
               value={voucherCode}
               onChange={(e) => onVoucherChange(e.target.value)}
               className="flex-1 bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-400 transition"
