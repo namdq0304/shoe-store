@@ -13,8 +13,12 @@ import InvoicePaymentTab from "./InvoicePaymentTab.jsx";
 import KhuyenMaiPage from "./KhuyenMaiPage.jsx";
 import BannerPage from "./BannerPage.jsx";
 import DanhGiaPage from "./DanhGiaPage.jsx";
+import MoneyInput from './MoneyInput';
 
 const fmtMoney = (v) => Number(v ?? 0).toLocaleString('vi-VN') + '₫';
+
+// Tab tạm ẩn khỏi menu (code vẫn giữ — bỏ khỏi Set để hiện lại)
+const TAB_AN = new Set(['banner', 'shift', 'returns', 'chat']);
 
 export default function AdminPos({ session: propSession, onLogout: propLogout }) {
   const navigate = useNavigate();
@@ -33,6 +37,8 @@ export default function AdminPos({ session: propSession, onLogout: propLogout })
   };
 
   const [activeTab, setActiveTab] = useState(isAdmin ? 'dashboard' : 'pos');
+  // Sản phẩm đang xem ở màn Quản lý biến thể (mở từ nút "🧩 Biến thể" của Quản lý sản phẩm)
+  const [bienTheSanPham, setBienTheSanPham] = useState(null);
 
   // Dashboard Metrics & Filter State
   const [statsPeriod, setStatsPeriod] = useState('7days'); // 'today' | '7days' | 'month' | 'year'
@@ -155,7 +161,7 @@ export default function AdminPos({ session: propSession, onLogout: propLogout })
               <span>Quản Lý Sản Phẩm</span>
             </button>
             <button
-              onClick={() => setActiveTab('variants')}
+              onClick={() => { setBienTheSanPham(null); setActiveTab('variants'); }}
               className={`w-full flex items-center space-x-2.5 px-3 py-2.5 rounded-xl text-xs font-bold transition ${
                 activeTab === 'variants' ? 'bg-[#c6f500] text-black shadow' : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'
               }`}
@@ -203,7 +209,7 @@ export default function AdminPos({ session: propSession, onLogout: propLogout })
               </button>
             )}
             {/* Banner trang chủ — chỉ ADMIN */}
-            {isAdmin && (
+            {isAdmin && !TAB_AN.has('banner') && (
               <button
                   onClick={() => setActiveTab('banner')}
                   className={`w-full flex items-center space-x-2.5 px-3 py-2.5 rounded-xl text-xs font-bold transition ${
@@ -224,24 +230,28 @@ export default function AdminPos({ session: propSession, onLogout: propLogout })
               <span>🧑‍💼</span>
               <span>Quản Lý Nhân Viên</span>
             </button>
-            <button
-              onClick={() => setActiveTab('shift')}
-              className={`w-full flex items-center space-x-2.5 px-3 py-2.5 rounded-xl text-xs font-bold transition ${
-                activeTab === 'shift' ? 'bg-[#c6f500] text-black shadow' : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'
-              }`}
-            >
-              <span>🔒</span>
-              <span>Giao Ca & Chốt Két</span>
-            </button>
-            <button
-              onClick={() => setActiveTab('returns')}
-              className={`w-full flex items-center space-x-2.5 px-3 py-2.5 rounded-xl text-xs font-bold transition ${
-                activeTab === 'returns' ? 'bg-[#c6f500] text-black shadow' : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'
-              }`}
-            >
-              <span>🔄</span>
-              <span>Đổi Trả Hàng (7 ngày)</span>
-            </button>
+            {!TAB_AN.has('shift') && (
+              <button
+                onClick={() => setActiveTab('shift')}
+                className={`w-full flex items-center space-x-2.5 px-3 py-2.5 rounded-xl text-xs font-bold transition ${
+                  activeTab === 'shift' ? 'bg-[#c6f500] text-black shadow' : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'
+                }`}
+              >
+                <span>🔒</span>
+                <span>Giao Ca & Chốt Két</span>
+              </button>
+            )}
+            {!TAB_AN.has('returns') && (
+              <button
+                onClick={() => setActiveTab('returns')}
+                className={`w-full flex items-center space-x-2.5 px-3 py-2.5 rounded-xl text-xs font-bold transition ${
+                  activeTab === 'returns' ? 'bg-[#c6f500] text-black shadow' : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'
+                }`}
+              >
+                <span>🔄</span>
+                <span>Đổi Trả Hàng (7 ngày)</span>
+              </button>
+            )}
             <button
               onClick={() => setActiveTab('reviews')}
               className={`w-full flex items-center space-x-2.5 px-3 py-2.5 rounded-xl text-xs font-bold transition ${
@@ -251,15 +261,17 @@ export default function AdminPos({ session: propSession, onLogout: propLogout })
               <span>⭐</span>
               <span>Đánh Giá Sản Phẩm</span>
             </button>
-            <button
-              onClick={() => setActiveTab('chat')}
-              className={`w-full flex items-center space-x-2.5 px-3 py-2.5 rounded-xl text-xs font-bold transition ${
-                activeTab === 'chat' ? 'bg-[#c6f500] text-black shadow' : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'
-              }`}
-            >
-              <span>💬</span>
-              <span>Live Chat CSKH</span>
-            </button>
+            {!TAB_AN.has('chat') && (
+              <button
+                onClick={() => setActiveTab('chat')}
+                className={`w-full flex items-center space-x-2.5 px-3 py-2.5 rounded-xl text-xs font-bold transition ${
+                  activeTab === 'chat' ? 'bg-[#c6f500] text-black shadow' : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'
+                }`}
+              >
+                <span>💬</span>
+                <span>Live Chat CSKH</span>
+              </button>
+            )}
           </div>
 
           <div className="space-y-2">
@@ -274,12 +286,16 @@ export default function AdminPos({ session: propSession, onLogout: propLogout })
               </>
             )}
 
-            <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200 text-[11px] text-slate-500 space-y-1 mt-2">
-              <div className="font-bold text-slate-900">Hotkeys POS:</div>
-              <div>[F2] Mở tìm kiếm</div>
-              <div>[F3] Quét Barcode</div>
-              <div>[F9] Thanh toán nhanh</div>
-            </div>
+            {/* Phím tắt chỉ hoạt động trong màn Bán hàng (BanHangTaiKho) → chỉ hiện ở tab đó */}
+            {activeTab === 'pos' && (
+              <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200 text-[11px] text-slate-500 space-y-1 mt-2">
+                <div className="font-bold text-slate-900">Hotkeys POS:</div>
+                <div>[F2] / [F3] Ô tìm kiếm · quét mã vạch</div>
+                <div>[Enter] Mở sản phẩm khi tìm ra đúng 1 kết quả</div>
+                <div>[F9] Thanh toán nhanh</div>
+                <div>[Enter] / [Esc] Xác nhận / quay lại ở hộp tạo hóa đơn</div>
+              </div>
+            )}
           </div>
         </aside>
 
@@ -559,15 +575,20 @@ export default function AdminPos({ session: propSession, onLogout: propLogout })
           {activeTab === 'pos' && <BanHangTaiKho session={session} />}
 
           {/* TAB 2: PRODUCTS */}
-          {activeTab === 'products' && (<AdminProduct activeTab={activeTab} isAdmin={isAdmin}/>
+          {activeTab === 'products' && (<AdminProduct activeTab={activeTab} isAdmin={isAdmin}
+              onXemBienThe={(p) => { setBienTheSanPham({ id: p.id, ma: p.maSanPham, ten: p.tenSanPham }); setActiveTab('variants'); }} />
 
           )}
-          {activeTab === 'variants' && <AdminBienThe isAdmin={isAdmin} />}
+          {activeTab === 'variants' && (
+            <AdminBienThe isAdmin={isAdmin} sanPham={bienTheSanPham}
+              onBoSanPham={() => setBienTheSanPham(null)}
+              onQuayLai={bienTheSanPham ? () => setActiveTab('products') : undefined} />
+          )}
           {activeTab === 'attribute' && (<AdminAttribute activeTab={activeTab} isAdmin={isAdmin}/>
           )}
           {activeTab === 'customer' && <KhachHangPage isAdmin={isAdmin} />}
           {activeTab === 'promotion' && isAdmin && <KhuyenMaiPage />}
-          {activeTab === 'banner' && isAdmin && <BannerPage />}
+          {activeTab === 'banner' && isAdmin && !TAB_AN.has('banner') && <BannerPage />}
           {activeTab === 'reviews' && <DanhGiaPage />}
           {activeTab === 'employee' && <NhanVienPage isAdmin={isAdmin} />}
 
@@ -599,8 +620,7 @@ export default function AdminPos({ session: propSession, onLogout: propLogout })
 
                 <div className="pt-2">
                   <label className="block text-slate-700 font-bold mb-1">Tiền mặt thực đếm khi bàn giao:</label>
-                  <input
-                    type="number"
+                  <MoneyInput
                     value={actualCash}
                     onChange={(e) => setActualCash(Number(e.target.value))}
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-2.5 text-slate-900 font-bold"

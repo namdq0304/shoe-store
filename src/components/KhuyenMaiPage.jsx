@@ -4,6 +4,7 @@ import {
   SelectInput, Switch, TableStateRow, TextInput, Toast, useDebounced, useToast,
 } from './admin/ui.jsx';
 import khuyenMaiApi from '../api/khuyenMaiApi.js';
+import MoneyInput from './MoneyInput';
 
 /**
  * Quản lý khuyến mãi / voucher — tab "Khuyến mãi" trong AdminPos (chỉ ADMIN).
@@ -349,19 +350,25 @@ export default function KhuyenMaiPage() {
           </fieldset>
 
           <Field id="km-gt" label={phanTram ? 'Phần trăm giảm (%)' : 'Số tiền giảm (đ)'} required error={errors.giaTriGiam}>
-            <TextInput id="km-gt" type="number" min="0" max={phanTram ? 100 : undefined} step={phanTram ? '0.01' : '1000'}
-              value={form.giaTriGiam} onChange={setField('giaTriGiam')} placeholder={phanTram ? '10' : '50000'}
-              error={errors.giaTriGiam} className="font-mono" aria-required="true" />
+            {phanTram ? (
+              <TextInput id="km-gt" type="number" min="0" max={100} step="0.01"
+                value={form.giaTriGiam} onChange={setField('giaTriGiam')} placeholder="10"
+                error={errors.giaTriGiam} className="font-mono" aria-required="true" />
+            ) : (
+              <MoneyInput as={TextInput} id="km-gt"
+                value={form.giaTriGiam} onChange={setField('giaTriGiam')} placeholder="50000"
+                error={errors.giaTriGiam} className="font-mono" aria-required="true" />
+            )}
           </Field>
           {phanTram ? (
             <Field id="km-max" label="Giảm tối đa (đ)" error={errors.giamToiDa} help="Để trống = không giới hạn">
-              <TextInput id="km-max" type="number" min="0" step="1000" value={form.giamToiDa} onChange={setField('giamToiDa')}
+              <MoneyInput as={TextInput} id="km-max" value={form.giamToiDa} onChange={setField('giamToiDa')}
                 placeholder="100000" error={errors.giamToiDa} className="font-mono" />
             </Field>
           ) : <div className="hidden sm:block" />}
 
           <Field id="km-min" label="Đơn tối thiểu (đ)" error={errors.donToiThieu} help="0 = đơn nào cũng dùng được">
-            <TextInput id="km-min" type="number" min="0" step="1000" value={form.donToiThieu} onChange={setField('donToiThieu')}
+            <MoneyInput as={TextInput} id="km-min" value={form.donToiThieu} onChange={setField('donToiThieu')}
               placeholder="0" error={errors.donToiThieu} className="font-mono" />
           </Field>
           <Field id="km-sl" label="Tổng số lượt" error={errors.soLuong}

@@ -11,9 +11,11 @@
 .glow-lime-sm { box-shadow: 0 0 15px -3px rgba(198, 245, 0, 0.25); }
 
 /* ── In bill K80 (BillK80Modal) ─────────────────────────────────────────────
-   Khi đang mở bill: ẩn toàn bộ trang (#root...), chỉ in tờ bill, khổ giấy 80mm. */
+   Khi đang mở bill: ẩn toàn bộ trang (#root...), chỉ in tờ bill, khổ giấy 80mm.
+   Lưu ý: "size: 80mm auto" KHÔNG hợp lệ (trình duyệt bỏ qua → in A4). Chiều cao thật của bill được
+   BillK80Modal đo và ghi đè bằng <style id="k80-page-size"> ngay trước khi in; 200mm chỉ là dự phòng. */
 @media print {
-  @page { size: 80mm auto; margin: 3mm; }
+  @page { size: 80mm 200mm; margin: 3mm; }
   body:has(.k80-print-root) > *:not(.k80-print-root) { display: none !important; }
   body:has(.k80-print-root) { background: #fff !important; }
   .k80-print-root {

@@ -96,7 +96,7 @@ export default function ProductForm({
     const loadVariants = async () => {
         setVarLoading(true);
         try {
-            const data = await chiTietSanPhamApi.getBySanPham(productId);
+            const data = await chiTietSanPhamApi.getBySanPham(productId, { tatCa: true }); // gồm cả biến thể ngừng bán
             setVariants(Array.isArray(data) ? data : []);
         } catch (err) {
             console.error('Không thể tải biến thể:', err);
@@ -146,9 +146,6 @@ export default function ProductForm({
         if (!form.danhMucId)         return 'Vui lòng chọn danh mục!';
         if (!form.thuongHieuId)      return 'Vui lòng chọn thương hiệu!';
         if (!form.xuatXuId)          return 'Vui lòng chọn xuất xứ!';
-        // Giá bán mặc định chỉ cần khi thêm mới (để điền cho biến thể để trống giá)
-        if (isAdd && (form.giaBan === '' || isNaN(+form.giaBan) || +form.giaBan <= 0))
-            return 'Giá bán mặc định không hợp lệ!';
         const miss = missingRequired(attrDefs, attrValues);
         setAttrMissing(miss);
         if (miss.size) {
@@ -171,7 +168,6 @@ export default function ProductForm({
                 thuongHieuId: Number(form.thuongHieuId),
                 xuatXuId:     Number(form.xuatXuId),
                 chatLieuId:   form.chatLieuId ? Number(form.chatLieuId) : null,
-                giaBan:       form.giaBan !== '' ? Number(form.giaBan) : null,
                 moTa:         form.moTa.trim(),
                 gioiTinh:     form.gioiTinh !== '' ? Number(form.gioiTinh) : 2,
             };
@@ -192,9 +188,10 @@ export default function ProductForm({
             }
 
             // ── THÊM: 1) tạo sản phẩm → lấy id ──
-            const saved = await sanPhamApi.create(payload);
-            const newId = saved?.data?.data?.id;
-            console.log(149,saved.data , newId)
+            // axiosClient đã bóc response.data → res = { success, message, data: SanPhamDTO }
+            const res = await sanPhamApi.create(payload);
+            const saved = res?.data?.id != null ? res.data : res;
+            const newId = saved?.id;
             if (!newId) throw new Error('Server không trả về id sản phẩm!');
 
             const problems = [];
@@ -225,8 +222,7 @@ export default function ProductForm({
                     await chiTietSanPhamApi.createBulk({
                         sanPhamId: newId,
                         mauSacId: v.mauSacId,
-                        // Biến thể để trống giá bán → dùng giá bán mặc định của sản phẩm (trước đây gửi null → không bán được)
-                        giaBan: v.giaBan ?? Number(form.giaBan),
+                        giaBan: v.giaBan,   // mỗi màu có giá bán riêng (bắt buộc ở bảng biến thể)
                         giaNhap: v.giaNhap,
                         items: v.items.map(({ kichThuocId, soLuong }) => ({ kichThuocId, soLuong })),
                     });
@@ -343,20 +339,6 @@ export default function ProductForm({
                         )}
                     </div>
 
-                    {isAdd && (
-                        <>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <Field label="Giá bán mặc định (₫) *">
-                                    <input type="number" min="0" value={form.giaBan} onChange={setField('giaBan')}
-                                           placeholder="2890000" className={`${inputCls} !text-lime-700`} />
-                                </Field>
-                            </div>
-                            <p className="text-[10px] text-slate-500 -mt-2">
-                                Biến thể để trống giá bán sẽ dùng giá này. Giá nhập nhập ở từng biến thể. Giảm giá → dùng “Sale sản phẩm” sau khi tạo.
-                            </p>
-                        </>
-                    )}
-
                     <Field label={`Mô tả (${form.moTa.length}/500)`}>
                         <textarea rows={3} maxLength={500} value={form.moTa} onChange={setField('moTa')}
                                   placeholder="Mô tả ngắn về sản phẩm..." className={`${inputCls} resize-none`} />
@@ -373,7 +355,6 @@ export default function ProductForm({
                         />
                         <StagedVariants
                             variants={stagedVariants} setVariants={setStagedVariants}
-                            defaultGiaBan={form.giaBan}
                         />
                     </div>
                 ) : (

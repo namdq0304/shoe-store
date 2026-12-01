@@ -12,11 +12,31 @@ import { createPortal } from 'react-dom';
 export default function BillK80Modal({ bill, session, onClose }) {
   const billRef = useRef(null);
 
-  // Mở hộp thoại in sau khi modal bill render xong (chờ 1 nhịp để trình duyệt vẽ xong bill)
+  // Khổ giấy in = 80mm × chiều cao thật của bill (đo lúc in) → 1 trang vừa khít, không ra A4 / không thừa giấy.
   useEffect(() => {
     if (!bill) return undefined;
-    const t = setTimeout(() => { if (billRef.current) window.print(); }, 300);
-    return () => clearTimeout(t);
+    const STYLE_ID = 'k80-page-size';
+    const datKhoGiay = () => {
+      const el = billRef.current;
+      if (!el) return;
+      // Đo ở độ rộng in (74mm ≈ 280px) để chiều cao khớp lúc in
+      const oldW = el.style.width;
+      el.style.width = '74mm';
+      const px = el.scrollHeight;
+      el.style.width = oldW;
+      const mm = Math.ceil(px * 25.4 / 96) + 10;   // + lề trên/dưới 3mm và chút dư
+      let tag = document.getElementById(STYLE_ID);
+      if (!tag) { tag = document.createElement('style'); tag.id = STYLE_ID; document.head.appendChild(tag); }
+      tag.textContent = `@media print { @page { size: 80mm ${mm}mm; margin: 3mm; } }`;
+    };
+    window.addEventListener('beforeprint', datKhoGiay); // cả khi bấm nút In hoặc Ctrl+P
+    // Mở hộp thoại in sau khi modal bill render xong (chờ 1 nhịp để trình duyệt vẽ xong bill)
+    const t = setTimeout(() => { if (billRef.current) { datKhoGiay(); window.print(); } }, 300);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener('beforeprint', datKhoGiay);
+      document.getElementById(STYLE_ID)?.remove();   // đóng bill → trả lại khổ in mặc định cho trang khác
+    };
   }, [bill]);
 
   if (!bill) return null;

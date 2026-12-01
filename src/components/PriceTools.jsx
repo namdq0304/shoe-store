@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import chiTietSanPhamApi from '../api/chiTietSanPhamApi';
+import MoneyInput from './MoneyInput';
 
 const fmt = (v) => (v != null ? Number(v).toLocaleString('vi-VN') + '₫' : '—');
 const errMsg = (e, fb) => e?.response?.data?.message || e?.message || fb;
@@ -84,7 +85,7 @@ export function BulkPriceModal({ product, variants, onClose, onDone }) {
       </div>
       <div>
         <label className="block font-bold text-slate-700 uppercase mb-1">Giá bán mới *</label>
-        <input type="number" min="0" value={giaBan} onChange={(e) => setGiaBan(e.target.value)} className={inputCls} />
+        <MoneyInput value={giaBan} onChange={(e) => setGiaBan(e.target.value)} className={inputCls} />
         {giaNhapMax > 0 && <p className="text-[10px] text-slate-500 mt-1">Giá nhập cao nhất: {fmt(giaNhapMax)}</p>}
       </div>
       <div>

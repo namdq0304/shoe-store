@@ -67,6 +67,7 @@ export default function ProductPage() {
     setLoading(true);
     setError('');
     setActiveImg(0);
+    setImages([]);
     setSelectedColor(null);
     setSelectedSize(null);
 
@@ -227,7 +228,8 @@ export default function ProductPage() {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-16">
 
           {/* ════════ CỘT ẢNH (SLIDER VÀ LIGHTBOX) ════════ */}
-          <div>
+          {/* min-w-0: không cho dải thumbnail dài (nhiều ảnh) kéo cột rộng tràn màn hình */}
+          <div className="min-w-0">
             <ImageSlider
               images={images}
               loading={loading}

@@ -3,6 +3,8 @@ import axiosClient from '../api/axiosClient';
 import BillK80Modal from './BillK80Modal.jsx';
 import Pagination from './Pagination.jsx';
 import PosCustomerPicker from './PosCustomerPicker.jsx';
+import MoneyInput from './MoneyInput';
+import PosProductModal from './PosProductModal';
 
 // Địa chỉ backend để hiển thị ảnh (urlAnh dạng "/api/hinh-anh/file/xxx.jpg")
 const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080';
@@ -93,6 +95,21 @@ export default function BanHangTaiKho({ session }) {
   const [danhMucId, setDanhMucId] = useState('');
   const [thuongHieuId, setThuongHieuId] = useState('');
   const [conHang, setConHang] = useState(true);
+  const [dangSale, setDangSale] = useState(false); // chỉ sản phẩm đang có sale
+  // Lọc nâng cao: size / màu / giá (cùng 1 biến thể) + đối tượng (giới tính)
+  const [showAdv, setShowAdv] = useState(false);
+  const [kichThuocId, setKichThuocId] = useState('');
+  const [mauSacId, setMauSacId] = useState('');
+  const [gioiTinh, setGioiTinh] = useState('');
+  const [giaTu, setGiaTu] = useState('');
+  const [giaDen, setGiaDen] = useState('');
+  const giaTuQ = useDebounced(giaTu, 500);
+  const giaDenQ = useDebounced(giaDen, 500);
+  const soLocNangCao = [kichThuocId, mauSacId, gioiTinh, giaTu, giaDen].filter(Boolean).length;
+  const [kichThuocs, setKichThuocs] = useState([]);
+  const [mauSacs, setMauSacs] = useState([]);
+  const [chatLieus, setChatLieus] = useState([]);
+  const [xuatXus, setXuatXus] = useState([]);
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(20);
   const [posProducts, setPosProducts] = useState([]);
@@ -106,8 +123,6 @@ export default function BanHangTaiKho({ session }) {
   const searchRef = useRef(null);
 
   const [bienTheModal, setBienTheModal] = useState(null); // sản phẩm đang chọn biến thể
-  const [bienTheList, setBienTheList] = useState([]);
-  const [bienTheLoading, setBienTheLoading] = useState(false);
   const [bill, setBill] = useState(null);                 // dữ liệu bill sau thanh toán (modal in)
   const [dangXuLy, setDangXuLy] = useState(false);
   const [qrLoading, setQrLoading] = useState(false);
@@ -117,10 +132,15 @@ export default function BanHangTaiKho({ session }) {
   useEffect(() => {
     axiosClient.get('/danh-muc').then((r) => setDanhMucs((Array.isArray(r) ? r : []).filter((x) => x.trangThai !== false))).catch(() => {});
     axiosClient.get('/thuong-hieu').then((r) => setThuongHieus((Array.isArray(r) ? r : []).filter((x) => x.trangThai !== false))).catch(() => {});
+    const dangDung = (r) => (Array.isArray(r) ? r : []).filter((x) => x.trangThai !== false);
+    axiosClient.get('/kich-thuoc').then((r) => setKichThuocs(dangDung(r).sort((a, b) => parseFloat(a.tenKichThuoc) - parseFloat(b.tenKichThuoc)))).catch(() => {});
+    axiosClient.get('/mau-sac').then((r) => setMauSacs(dangDung(r))).catch(() => {});
+    axiosClient.get('/chat-lieu').then((r) => setChatLieus(dangDung(r))).catch(() => {});
+    axiosClient.get('/xuat-xu').then((r) => setXuatXus(Array.isArray(r) ? r : [])).catch(() => {});
   }, []);
 
   // Đổi bộ lọc → về trang đầu
-  useEffect(() => { setPage(0); }, [q, danhMucId, thuongHieuId, conHang, pageSize]);
+  useEffect(() => { setPage(0); }, [q, danhMucId, thuongHieuId, conHang, dangSale, kichThuocId, mauSacId, gioiTinh, giaTuQ, giaDenQ, pageSize]);
 
   useEffect(() => {
     let alive = true;
@@ -129,8 +149,14 @@ export default function BanHangTaiKho({ session }) {
     axiosClient.get('/ban-hang/san-pham', {
       params: {
         q, page, size: pageSize, conHang,
+        dangSale: dangSale || undefined,
         danhMucId: danhMucId || undefined,
         thuongHieuId: thuongHieuId || undefined,
+        kichThuocId: kichThuocId || undefined,
+        mauSacId: mauSacId || undefined,
+        gioiTinh: gioiTinh === '' ? undefined : gioiTinh,
+        minPrice: giaTuQ || undefined,
+        maxPrice: giaDenQ || undefined,
       },
     })
       .then((res) => {
@@ -142,7 +168,7 @@ export default function BanHangTaiKho({ session }) {
       .catch((err) => { if (alive) setPosError(err.message || 'Không tải được sản phẩm!'); })
       .finally(() => { if (alive) setPosLoading(false); });
     return () => { alive = false; };
-  }, [q, page, pageSize, danhMucId, thuongHieuId, conHang, reloadKey]);
+  }, [q, page, pageSize, danhMucId, thuongHieuId, conHang, dangSale, kichThuocId, mauSacId, gioiTinh, giaTuQ, giaDenQ, reloadKey]);
 
   // ── Tiền ─────────────────────────────────────────────────────────────────
   const billSubtotal = cur.items.reduce((sum, item) => sum + item.donGia * item.qty, 0);
@@ -172,17 +198,10 @@ export default function BanHangTaiKho({ session }) {
   const qrHopLe = cur.qr && Number(cur.qr.soTien) === Math.round(billTotal);
 
   // ── Biến thể ─────────────────────────────────────────────────────────────
-  const openBienThe = (sp) => {
-    setBienTheModal(sp);
-    setBienTheList([]);
-    setBienTheLoading(true);
-    axiosClient.get(`/ban-hang/san-pham/${sp.id}/bien-the`)
-      .then((list) => setBienTheList(Array.isArray(list) ? list : []))
-      .catch((err) => alert(err.message || 'Không tải được biến thể!'))
-      .finally(() => setBienTheLoading(false));
-  };
+  // Mở hộp thông tin sản phẩm + chọn biến thể (PosProductModal tự tải biến thể, ảnh, chi tiết)
+  const openBienThe = (sp) => setBienTheModal(sp);
 
-  const addToBill = (bt) => {
+  const addToBill = (bt, sp = bienTheModal) => {
     if (cur.vnpay) { alert('Hóa đơn đang chờ thanh toán VNPay — hãy hủy giao dịch hoặc dùng Hóa đơn khác!'); return; }
     if (bt.soLuong <= 0) { alert('Biến thể này đã hết hàng!'); return; }
     if (!Number(bt.giaBan)) { alert('Biến thể này chưa có giá bán!'); return; }
@@ -198,7 +217,7 @@ export default function BanHangTaiKho({ session }) {
         items: [...b.items, {
           chiTietId: bt.id,
           maChiTiet: bt.maChiTiet,
-          tenSanPham: bienTheModal?.tenSanPham || '',
+          tenSanPham: sp?.tenSanPham || '',
           tenMau: bt.tenMau,
           tenKichThuoc: bt.tenKichThuoc,
           donGia: Number(bt.giaBan ?? 0),
@@ -389,13 +408,70 @@ export default function BanHangTaiKho({ session }) {
               <input type="checkbox" checked={conHang} onChange={(e) => setConHang(e.target.checked)} className="accent-lime-600" />
               Chỉ còn hàng
             </label>
+            <button
+              type="button"
+              onClick={() => setDangSale((v) => !v)}
+              aria-pressed={dangSale}
+              title="Chỉ hiện sản phẩm có sale đang chạy"
+              className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold transition whitespace-nowrap ${
+                dangSale ? 'bg-red-500 border-red-500 text-white' : 'bg-white border-slate-200 text-slate-700 hover:border-red-300 hover:text-red-600'
+              }`}
+            >
+              🏷️ Đang sale
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowAdv((v) => !v)}
+              aria-expanded={showAdv}
+              className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold transition whitespace-nowrap ${
+                showAdv || soLocNangCao ? 'bg-slate-900 border-slate-900 text-white' : 'bg-white border-slate-200 text-slate-700 hover:border-slate-400'
+              }`}
+            >
+              ⚙️ Lọc nâng cao{soLocNangCao ? ` (${soLocNangCao})` : ''} {showAdv ? '▴' : '▾'}
+            </button>
           </div>
+
+          {showAdv && (
+            <div className="flex flex-wrap items-center gap-2 p-3 rounded-2xl bg-slate-50 border border-slate-200">
+              <select value={kichThuocId} onChange={(e) => setKichThuocId(e.target.value)} className={selectCls} aria-label="Lọc theo size">
+                <option value="">Mọi size</option>
+                {kichThuocs.map((k) => <option key={k.id} value={k.id}>Size {k.tenKichThuoc}</option>)}
+              </select>
+              <select value={mauSacId} onChange={(e) => setMauSacId(e.target.value)} className={selectCls} aria-label="Lọc theo màu">
+                <option value="">Mọi màu</option>
+                {mauSacs.map((m) => <option key={m.id} value={m.id}>{m.tenMau}</option>)}
+              </select>
+              <select value={gioiTinh} onChange={(e) => setGioiTinh(e.target.value)} className={selectCls} aria-label="Lọc theo đối tượng">
+                <option value="">Mọi đối tượng</option>
+                <option value="0">Nam</option>
+                <option value="1">Nữ</option>
+                <option value="3">Trẻ em</option>
+              </select>
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs text-slate-500">Giá</span>
+                <MoneyInput value={giaTu} onChange={(e) => setGiaTu(e.target.value)} placeholder="từ" className={`${selectCls} w-28`} aria-label="Giá từ" />
+                <span className="text-slate-400">–</span>
+                <MoneyInput value={giaDen} onChange={(e) => setGiaDen(e.target.value)} placeholder="đến" className={`${selectCls} w-28`} aria-label="Giá đến" />
+              </div>
+              {mauSacId && (
+                <span className="inline-flex items-center gap-1 text-[11px] text-slate-500">
+                  <span className="w-3 h-3 rounded-full border border-slate-300" style={{ background: mauSacs.find((m) => String(m.id) === String(mauSacId))?.maHex || '#888' }} />
+                  size + màu + giá phải cùng 1 biến thể
+                </span>
+              )}
+              {soLocNangCao > 0 && (
+                <button type="button" onClick={() => { setKichThuocId(''); setMauSacId(''); setGioiTinh(''); setGiaTu(''); setGiaDen(''); }}
+                  className="ml-auto text-xs font-bold text-red-600 hover:underline">Bỏ lọc nâng cao</button>
+              )}
+            </div>
+          )}
 
           <div className="flex justify-between text-[11px] text-slate-500">
             <span>{posLoading ? 'Đang tải sản phẩm...' : `${totalElements} sản phẩm`}</span>
-            {(posSearch || danhMucId || thuongHieuId || !conHang) && (
+            {(posSearch || danhMucId || thuongHieuId || !conHang || dangSale || soLocNangCao > 0) && (
               <button
-                onClick={() => { setPosSearch(''); setDanhMucId(''); setThuongHieuId(''); setConHang(true); }}
+                onClick={() => { setPosSearch(''); setDanhMucId(''); setThuongHieuId(''); setConHang(true); setDangSale(false);
+                  setKichThuocId(''); setMauSacId(''); setGioiTinh(''); setGiaTu(''); setGiaDen(''); }}
                 className="font-bold text-lime-700 hover:underline"
               >
                 Xóa bộ lọc
@@ -598,10 +674,8 @@ export default function BanHangTaiKho({ session }) {
                 <div className="space-y-1.5 pt-1">
                   <div className="flex justify-between items-center text-slate-500">
                     <span>Khách đưa:</span>
-                    <input
-                      type="number"
-                      min="0"
-                      placeholder="0₫"
+                    <MoneyInput
+                      placeholder="0"
                       value={cur.tienKhachDua}
                       onChange={(e) => patchBill({ tienKhachDua: e.target.value })}
                       className="w-28 bg-white border border-slate-200 rounded px-2 py-0.5 text-right text-xs text-slate-900"
@@ -678,48 +752,15 @@ export default function BanHangTaiKho({ session }) {
         </div>
       </div>
 
-      {/* ── MODAL: BIẾN THỂ (chọn màu/size khi bán) ── */}
+      {/* ── MODAL: THÔNG TIN SẢN PHẨM + CHỌN BIẾN THỂ ── */}
       {bienTheModal && (
-        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 print:hidden" onClick={() => setBienTheModal(null)}>
-          <div className="bg-white border border-slate-200 rounded-3xl p-6 w-full max-w-lg space-y-4" onClick={(e) => e.stopPropagation()}>
-            <div className="flex justify-between items-center">
-              <h3 className="font-black text-sm uppercase text-slate-900">{bienTheModal.tenSanPham}</h3>
-              <button onClick={() => setBienTheModal(null)} className="text-slate-500 hover:text-red-600 font-bold">✕</button>
-            </div>
-            {bienTheLoading ? (
-              <div className="text-slate-500 text-xs py-6 text-center">Đang tải biến thể...</div>
-            ) : bienTheList.length === 0 ? (
-              <div className="text-slate-500 text-xs py-6 text-center">Sản phẩm chưa có biến thể đang bán.</div>
-            ) : (
-              <div className="grid grid-cols-2 gap-2 max-h-[60vh] overflow-y-auto">
-                {bienTheList.map((bt) => {
-                  const khongBan = bt.soLuong <= 0 || !Number(bt.giaBan);
-                  return (
-                    <button
-                      key={bt.id}
-                      onClick={() => { addToBill(bt); setBienTheModal(null); }}
-                      disabled={khongBan}
-                      className={`p-3 rounded-xl border text-left text-xs transition ${
-                        khongBan
-                          ? 'border-slate-200 bg-slate-50 text-slate-400 cursor-not-allowed'
-                          : 'border-slate-200 bg-slate-50 hover:border-[#c6f500] text-slate-900'
-                      }`}
-                    >
-                      <div className="flex items-center gap-1.5 font-bold">
-                        <span className="w-3 h-3 rounded-full inline-block border border-slate-300" style={{ background: bt.maHex || '#555' }}></span>
-                        {bt.tenMau} • Size {bt.tenKichThuoc}
-                      </div>
-                      <div className="flex justify-between mt-1 text-[11px]">
-                        <span className="text-lime-700 font-black">{Number(bt.giaBan) ? fmtMoney(bt.giaBan) : 'Chưa có giá'}</span>
-                        <span className={bt.soLuong <= 0 ? 'text-red-600' : 'text-slate-500'}>Tồn: {bt.soLuong}</span>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </div>
+        <PosProductModal
+          sp={bienTheModal}
+          loc={{ kichThuocId, mauSacId }}
+          lookups={{ chatLieus, xuatXus }}
+          onPick={(bt, sp) => addToBill(bt, sp)}
+          onClose={() => setBienTheModal(null)}
+        />
       )}
 
       {/* ── MODAL: BILL K80 — in hóa đơn sau thanh toán ── */}

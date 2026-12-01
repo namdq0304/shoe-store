@@ -516,9 +516,6 @@ export default function OnlineStore({ session: propSession, onLogout: propLogout
                     <div>
                       <h2 className="text-xl font-black text-slate-900">{session?.name || 'Nguyễn Văn An'}</h2>
                       <div className="text-xs text-slate-500">{session?.phone || '0987.654.321'} • {session?.email || 'an.nguyen@vibeflow.vn'}</div>
-                      <div className="mt-1 inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-600 border border-amber-200 text-[11px] font-bold">
-                        <span>👑 Thẻ VIP Vàng (Gold) • Tích lũy: 850 Điểm</span>
-                      </div>
                     </div>
                   </div>
                   <button onClick={handleLogout} className="px-4 py-2 bg-slate-100 hover:bg-red-50 hover:text-red-600 border border-slate-200 hover:border-red-200 text-xs font-bold rounded-xl transition text-slate-600">

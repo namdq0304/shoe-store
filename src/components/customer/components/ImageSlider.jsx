@@ -86,7 +86,8 @@ export default function ImageSlider({
     if (!container) return;
     const thumb = container.children[active];
     if (thumb) {
-      thumb.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+      const cr = container.getBoundingClientRect(); const tr = thumb.getBoundingClientRect();
+      container.scrollTo({ left: container.scrollLeft + (tr.left - cr.left) - (cr.width - tr.width) / 2, behavior: 'smooth' });
     }
   }, [active, zoomed]);
 
@@ -157,7 +158,7 @@ export default function ImageSlider({
     <div className={`space-y-3.5 select-none ${className}`}>
       {/* ── Khung ảnh lớn ── */}
       <div
-        className="relative bg-white rounded-3xl overflow-hidden border border-slate-200/90 shadow-sm aspect-square group cursor-zoom-in"
+        className="relative bg-white rounded-2xl sm:rounded-3xl overflow-hidden border border-slate-200/90 shadow-sm aspect-square group cursor-zoom-in"
         onTouchStart={onTouchStart}
         onTouchEnd={onTouchEnd}
         onClick={() => mainSrc && setZoomed(true)}
@@ -214,7 +215,7 @@ export default function ImageSlider({
               }}
               disabled={active === 0}
               aria-label="Ảnh trước"
-              className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/90 backdrop-blur shadow-md border border-slate-200 text-slate-700 hover:text-indigo-600 hover:bg-white text-xl font-bold flex items-center justify-center transition-all opacity-0 group-hover:opacity-100 disabled:opacity-20 disabled:cursor-not-allowed z-10"
+              className="absolute left-2 sm:left-3 top-1/2 -translate-y-1/2 w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white/90 backdrop-blur shadow-md border border-slate-200 text-slate-700 hover:text-indigo-600 hover:bg-white text-xl font-bold flex items-center justify-center transition-all opacity-100 sm:opacity-0 sm:group-hover:opacity-100 disabled:!opacity-20 disabled:cursor-not-allowed z-10"
             >
               ‹
             </button>
@@ -226,7 +227,7 @@ export default function ImageSlider({
               }}
               disabled={active === normalizedImages.length - 1}
               aria-label="Ảnh tiếp theo"
-              className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/90 backdrop-blur shadow-md border border-slate-200 text-slate-700 hover:text-indigo-600 hover:bg-white text-xl font-bold flex items-center justify-center transition-all opacity-0 group-hover:opacity-100 disabled:opacity-20 disabled:cursor-not-allowed z-10"
+              className="absolute right-2 sm:right-3 top-1/2 -translate-y-1/2 w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white/90 backdrop-blur shadow-md border border-slate-200 text-slate-700 hover:text-indigo-600 hover:bg-white text-xl font-bold flex items-center justify-center transition-all opacity-100 sm:opacity-0 sm:group-hover:opacity-100 disabled:!opacity-20 disabled:cursor-not-allowed z-10"
             >
               ›
             </button>
@@ -234,7 +235,7 @@ export default function ImageSlider({
         )}
 
         {/* Thanh dots chuyển ảnh */}
-        {normalizedImages.length > 1 && (
+        {normalizedImages.length > 1 && normalizedImages.length <= 8 && (
           <div className="absolute bottom-3.5 left-1/2 -translate-x-1/2 flex items-center gap-1.5 pointer-events-none z-10">
             {normalizedImages.map((_, i) => (
               <span
@@ -255,7 +256,7 @@ export default function ImageSlider({
         <div className="relative">
           <div
             ref={thumbsRef}
-            className="flex gap-2.5 overflow-x-auto pb-1 scrollbar-thin scrollbar-thumb-slate-200 snap-x snap-mandatory"
+            className="flex gap-2 sm:gap-2.5 overflow-x-auto p-1 -m-1 overscroll-x-contain scrollbar-thin scrollbar-thumb-slate-200 snap-x snap-mandatory"
           >
             {normalizedImages.map((img, i) => {
               const src = toSrc(img.urlAnh);
@@ -265,9 +266,9 @@ export default function ImageSlider({
                   type="button"
                   onClick={() => setActive(i)}
                   aria-label={`Xem ảnh ${i + 1}`}
-                  className={`flex-shrink-0 snap-start w-18 h-18 sm:w-20 sm:h-20 rounded-2xl overflow-hidden border-2 transition-all duration-200 relative ${
+                  className={`flex-shrink-0 snap-start w-16 h-16 sm:w-20 sm:h-20 rounded-xl sm:rounded-2xl bg-slate-50 overflow-hidden border-2 transition-all duration-200 relative ${
                     i === active
-                      ? 'border-indigo-600 ring-2 ring-indigo-300 scale-105 shadow-md shadow-indigo-100'
+                      ? 'border-indigo-600 ring-2 ring-indigo-300 shadow-md shadow-indigo-100'
                       : 'border-slate-200 hover:border-indigo-300 opacity-70 hover:opacity-100'
                   }`}
                 >
@@ -304,7 +305,7 @@ export default function ImageSlider({
               <span className="bg-white/10 backdrop-blur-md px-3 py-1 rounded-full text-xs font-bold tracking-wider">
                 {active + 1} / {normalizedImages.length}
               </span>
-              <span className="text-sm font-semibold text-slate-200 truncate max-w-xs sm:max-w-md">
+              <span className="text-sm font-semibold text-slate-200 truncate max-w-[55vw] sm:max-w-md">
                 {currentImg?.tenAnh || altText || 'Chi tiết ảnh'}
               </span>
             </div>
@@ -378,7 +379,7 @@ export default function ImageSlider({
             >
               <div
                 ref={lightboxThumbsRef}
-                className="flex items-center justify-center gap-2 overflow-x-auto py-2 px-4 max-w-3xl mx-auto scrollbar-none"
+                className="flex items-center gap-2 overflow-x-auto py-2 px-4 max-w-3xl mx-auto scrollbar-none [&>button:first-child]:ml-auto [&>button:last-child]:mr-auto"
               >
                 {normalizedImages.map((img, i) => {
                   const src = toSrc(img.urlAnh);
@@ -387,9 +388,9 @@ export default function ImageSlider({
                       key={img.id ?? i}
                       type="button"
                       onClick={() => setActive(i)}
-                      className={`flex-shrink-0 w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden border-2 transition-all duration-200 ${
+                      className={`flex-shrink-0 w-12 h-12 sm:w-16 sm:h-16 rounded-xl overflow-hidden border-2 transition-all duration-200 ${
                         i === active
-                          ? 'border-indigo-400 ring-2 ring-indigo-400 scale-110 shadow-lg shadow-indigo-500/40 opacity-100'
+                          ? 'border-indigo-400 ring-2 ring-indigo-400 shadow-lg shadow-indigo-500/40 opacity-100'
                           : 'border-white/20 hover:border-white/50 opacity-50 hover:opacity-90'
                       }`}
                     >

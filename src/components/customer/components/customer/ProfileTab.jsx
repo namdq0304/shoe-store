@@ -15,7 +15,16 @@ export default function ProfileTab({ session }) {
         </div>
         <div>
           <label className="block text-slate-500 mb-1 font-medium">Email</label>
-          <input defaultValue={session?.email || 'an.nguyen@vibeflow.vn'} className={INPUT_CLS} />
+          {/* Email là tài khoản đăng nhập — khách không được tự sửa */}
+          <input
+            value={session?.email || ''}
+            readOnly
+            disabled
+            aria-readonly="true"
+            title="Email đăng nhập không thể thay đổi"
+            className={`${INPUT_CLS} bg-slate-100 text-slate-500 cursor-not-allowed`}
+          />
+          <p className="mt-1 text-[10px] text-slate-400">🔒 Email đăng nhập không thể thay đổi.</p>
         </div>
         <div>
           <label className="block text-slate-500 mb-1 font-medium">Địa chỉ mặc định</label>

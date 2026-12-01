@@ -28,9 +28,6 @@ export default function CustomerPortal({
           <div>
             <h2 className="text-xl font-black text-slate-900">{session?.name || 'Nguyễn Văn An'}</h2>
             <div className="text-xs text-slate-500">{session?.phone || '0987.654.321'} • {session?.email || 'an.nguyen@vibeflow.vn'}</div>
-            <div className="mt-1 inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-600 border border-amber-200 text-[11px] font-bold">
-              <span>👑 Thẻ VIP Vàng (Gold) • Tích lũy: 850 Điểm</span>
-            </div>
           </div>
         </div>
       </div>

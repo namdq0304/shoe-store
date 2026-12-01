@@ -1,13 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import mauSacApi from '../api/mauSacApi';
-import kichThuocApi from '../api/kichThuocApi';
+import VariantMatrixBuilder from './VariantMatrixBuilder';
 
 const MAX_SIZE = 5 * 1024 * 1024;
 const ALLOWED = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 const fmt = (v) => (v != null ? Number(v).toLocaleString('vi-VN') + '₫' : '—');
 const errMsg = (e, fb) => e?.response?.data?.message || e?.message || fb;
-const toNum = (s) => (s === '' || s == null ? null : Number(s));
-const badNum = (n) => n !== null && (isNaN(n) || n < 0);
 const inputCls = 'bg-white border border-slate-300 rounded-lg px-2 py-1 text-slate-900 focus:outline-none focus:border-[#c6f500]';
 
 let seq = 0;
@@ -110,11 +107,16 @@ export function StagedVariants({ variants, setVariants, defaultGiaBan }) {
             </div>
 
             {showAdd && (
-                <StagedVariantForm
-                    existing={variants}
+                <VariantMatrixBuilder
+                    blockedColors={new Set(variants.map((v) => v.mauSacId))}
+                    blockedReason="Màu này đã có trong danh sách — xoá dòng cũ để thêm lại"
                     defaultGiaBan={defaultGiaBan}
+                    submitLabel={(n) => `Thêm ${n} biến thể vào danh sách`}
                     onCancel={() => setShowAdd(false)}
-                    onAdd={(v) => { setVariants([...variants, v]); setShowAdd(false); }}
+                    onSubmit={(groups) => {
+                        setVariants([...variants, ...groups.map((g) => ({ ...g, key: nextId() }))]);
+                        setShowAdd(false);
+                    }}
                 />
             )}
 
@@ -149,7 +151,7 @@ export function StagedVariants({ variants, setVariants, defaultGiaBan }) {
                                     ))}
                                 </div>
                             </td>
-                            <td className="px-3 py-2 text-right text-slate-700">{v.giaBan != null ? fmt(v.giaBan) : <span className="text-slate-400">theo SP</span>}</td>
+                            <td className="px-3 py-2 text-right text-slate-700">{v.giaBan != null ? fmt(v.giaBan) : <span className="text-slate-400">—</span>}</td>
                             <td className="px-3 py-2 text-right text-slate-700">{fmt(v.giaNhap)}</td>
                             <td className="px-3 py-2 text-center">
                                 <button type="button" onClick={() => setVariants(variants.filter((x) => x.key !== v.key))}
@@ -161,130 +163,6 @@ export function StagedVariants({ variants, setVariants, defaultGiaBan }) {
                 </table>
             </div>
             <p className="text-[11px] text-slate-500 mt-2">Biến thể sẽ được lưu sau khi sản phẩm được tạo.</p>
-        </div>
-    );
-}
-
-function StagedVariantForm({ existing, defaultGiaBan, onCancel, onAdd }) {
-    const [colors, setColors] = useState([]);
-    const [sizes, setSizes] = useState([]);
-    const [mauId, setMauId] = useState('');
-    const [price, setPrice] = useState({ giaBan: '', giaNhap: '' });
-    const [qtyBySize, setQtyBySize] = useState({});
-    const [error, setError] = useState('');
-
-    useEffect(() => {
-        Promise.all([mauSacApi.getAll(), kichThuocApi.getAll()])
-            .then(([c, s]) => {
-                setColors(Array.isArray(c) ? c : []);
-                setSizes(Array.isArray(s) ? [...s].sort((a, b) => Number(a.tenKichThuoc) - Number(b.tenKichThuoc)) : []);
-            })
-            .catch((e) => setError(errMsg(e, 'Không thể tải màu/size!')));
-    }, []);
-
-    const toggleSize = (id) => setQtyBySize((q) => {
-        const n = { ...q }; if (id in n) delete n[id]; else n[id] = ''; return n;
-    });
-    const selectedIds = Object.keys(qtyBySize);
-
-    const submit = () => {
-        if (!mauId) return setError('Vui lòng chọn màu!');
-        if (existing.some((v) => String(v.mauSacId) === String(mauId)))
-            return setError('Màu này đã được thêm, hãy xóa dòng cũ rồi thêm lại.');
-        if (selectedIds.length === 0) return setError('Vui lòng chọn ít nhất 1 size!');
-
-        const items = [];
-        for (const id of selectedIds) {
-            const qty = Number(qtyBySize[id]);
-            if (qtyBySize[id] === '' || !Number.isInteger(qty) || qty < 0)
-                return setError('Số lượng mỗi size phải là số nguyên ≥ 0');
-            items.push({
-                kichThuocId: Number(id),
-                tenKichThuoc: sizes.find((x) => String(x.id) === id)?.tenKichThuoc,
-                soLuong: qty,
-            });
-        }
-        const giaBan = toNum(price.giaBan), giaNhap = toNum(price.giaNhap);
-        if ([giaBan, giaNhap].some(badNum)) return setError('Giá không hợp lệ!');
-        if (giaNhap === null) return setError('Vui lòng nhập giá nhập!');
-        const banThucTe = giaBan ?? toNum(defaultGiaBan);
-        if (banThucTe == null || banThucTe <= 0) return setError('Vui lòng nhập giá bán (hoặc giá bán mặc định của sản phẩm)!');
-        if (giaNhap > banThucTe) return setError('Giá nhập không được lớn hơn giá bán!');
-
-        const color = colors.find((c) => String(c.id) === String(mauId));
-        onAdd({
-            key: nextId(),
-            mauSacId: Number(mauId),
-            tenMau: color?.tenMau,
-            maHex: color?.maHex,
-            giaNhap, giaBan, items,
-        });
-    };
-
-    const cls = `w-full ${inputCls} py-1.5`;
-    const priceField = (key, label, placeholder) => (
-        <div>
-            <label className="block font-bold text-slate-500 mb-1">{label}</label>
-            <input type="number" min="0" value={price[key]} placeholder={placeholder}
-                   onChange={(e) => setPrice({ ...price, [key]: e.target.value })} className={cls} />
-        </div>
-    );
-
-    return (
-        <div className="mb-3 p-4 rounded-xl border border-slate-300 bg-white/60 space-y-3 text-xs">
-            <div className="font-black uppercase text-slate-700">Thêm chi tiết mới</div>
-            {error && <div className="p-2 rounded-lg bg-red-500/10 border border-red-500/30 text-red-600">{error}</div>}
-
-            <div>
-                <label className="block font-bold text-slate-500 mb-1">Màu *</label>
-                <select value={mauId} onChange={(e) => setMauId(e.target.value)} className={cls}>
-                    <option value="">-- Chọn màu --</option>
-                    {colors.map((c) => <option key={c.id} value={c.id}>{c.tenMau}</option>)}
-                </select>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                {priceField('giaNhap', 'Giá nhập (₫) *', '2000000')}
-                {priceField('giaBan', 'Giá bán (trống = giá mặc định)', String(defaultGiaBan ?? ''))}
-            </div>
-
-            <div>
-                <label className="block font-bold text-slate-500 mb-1.5">Size * (bấm để chọn nhiều)</label>
-                <div className="flex flex-wrap gap-2">
-                    {sizes.map((s) => (
-                        <button key={s.id} type="button" onClick={() => toggleSize(String(s.id))}
-                                className={`w-10 h-10 rounded-xl font-bold border transition ${
-                                    String(s.id) in qtyBySize
-                                        ? 'bg-[#c6f500] text-black border-[#c6f500]'
-                                        : 'bg-white border-slate-300 text-slate-500 hover:border-slate-400'}`}>
-                            {s.tenKichThuoc}
-                        </button>
-                    ))}
-                </div>
-            </div>
-
-            {selectedIds.length > 0 && (
-                <div>
-                    <label className="block font-bold text-slate-500 mb-1.5">Số lượng từng size</label>
-                    <div className="flex flex-wrap gap-2">
-                        {selectedIds.map((id) => (
-                            <div key={id} className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1">
-                                <span className="font-bold text-slate-900 w-6 text-center">{sizes.find((x) => String(x.id) === id)?.tenKichThuoc}</span>
-                                <input type="number" min="0" value={qtyBySize[id]} placeholder="SL"
-                                       onChange={(e) => setQtyBySize({ ...qtyBySize, [id]: e.target.value })}
-                                       className={`w-16 text-center ${inputCls}`} />
-                            </div>
-                        ))}
-                    </div>
-                </div>
-            )}
-
-            <div className="flex justify-end gap-2 pt-1">
-                <button type="button" onClick={onCancel} className="px-4 py-2 bg-slate-100 text-slate-700 font-bold rounded-lg hover:bg-slate-200">Hủy</button>
-                <button type="button" onClick={submit} className="px-4 py-2 bg-[#c6f500] hover:bg-[#b0dc00] text-black font-black rounded-lg">
-                    Thêm vào danh sách
-                </button>
-            </div>
         </div>
     );
 }

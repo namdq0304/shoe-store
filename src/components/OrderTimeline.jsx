@@ -7,6 +7,8 @@
  *  - online:     đơn online → hiện thanh tiến trình các bước giao hàng
  *  - showActor:  hiện tên nhân viên thực hiện (chỉ admin)
  *  - compact:    chữ nhỏ hơn (dùng trong modal của khách)
+ *  - showSteps:  hiện thanh tiến trình (đơn online) / khung đã hủy — mặc định true
+ *  - showList:   hiện danh sách lịch sử dạng dọc — mặc định true
  */
 
 const STEP_FLOW = [
@@ -32,7 +34,16 @@ const fmt = (v) => {
   return `${p(d.getHours())}:${p(d.getMinutes())} ${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()}`;
 };
 
-export default function OrderTimeline({ lichSu = [], trangThai, online = false, showActor = false, compact = false }) {
+/** "hh:mm" + "dd/mm" cho nhãn dưới bước của thanh tiến trình */
+const fmtNgan = (v) => {
+  if (!v) return null;
+  const d = new Date(v);
+  if (Number.isNaN(d.getTime())) return null;
+  const p = (n) => String(n).padStart(2, '0');
+  return [`${p(d.getHours())}:${p(d.getMinutes())}`, `${p(d.getDate())}/${p(d.getMonth() + 1)}`];
+};
+
+export default function OrderTimeline({ lichSu = [], trangThai, online = false, showActor = false, compact = false, showSteps = true, showList = true }) {
   const events = Array.isArray(lichSu) ? lichSu : [];
   const daHuy = trangThai === 6;
   const current = stepIndex(trangThai);
@@ -48,7 +59,7 @@ export default function OrderTimeline({ lichSu = [], trangThai, online = false, 
 
   return (
     <div className="space-y-4">
-      {online && !daHuy && (
+      {showSteps && online && !daHuy && (
         <ol className="flex items-start" aria-label="Tiến trình đơn hàng">
           {STEP_FLOW.map((step, i) => {
             const done = i <= current;
@@ -65,23 +76,27 @@ export default function OrderTimeline({ lichSu = [], trangThai, online = false, 
                   ${active ? 'ring-4 ring-emerald-100' : ''}`}>
                   {failed ? '!' : step.icon}
                 </span>
-                <span className={`mt-1.5 font-bold ${compact ? 'text-[10px]' : 'text-xs'} ${done ? 'text-slate-800' : 'text-slate-400'}`}>
+                <span className={`mt-1.5 px-0.5 font-bold leading-tight ${compact ? 'text-[10px]' : 'text-xs'} ${done ? 'text-slate-800' : 'text-slate-400'}`}>
                   {failed ? 'Giao thất bại' : step.label}
                 </span>
-                {done && timeOf(step, i) && <span className="text-[10px] text-slate-400">{fmt(timeOf(step, i))}</span>}
+                {done && fmtNgan(timeOf(step, i)) && (
+                  <span className="mt-0.5 text-[10px] leading-tight text-slate-400">
+                    {fmtNgan(timeOf(step, i))[0]}<br className="sm:hidden" /><span className="hidden sm:inline"> </span>{fmtNgan(timeOf(step, i))[1]}
+                  </span>
+                )}
               </li>
             );
           })}
         </ol>
       )}
 
-      {daHuy && (
+      {showSteps && daHuy && (
         <div className={`rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 ${text} text-rose-700`}>
           ✕ Đơn đã bị hủy{lyDoHuy ? <> — <span className="text-rose-600">{lyDoHuy}</span></> : null}
         </div>
       )}
 
-      {events.length === 0 ? (
+      {!showList ? null : events.length === 0 ? (
         <p className={`${text} text-slate-500`}>Chưa có lịch sử trạng thái.</p>
       ) : (
         <ol className="relative ml-2 border-l-2 border-slate-100">

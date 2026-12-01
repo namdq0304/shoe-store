@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import donHangApi from '../../../../api/donHangApi';
 import { formatVND } from '../../utils';
 import ReviewOrderModal from '../reviews/ReviewOrderModal';
+import OrderTimeline from '../../../OrderTimeline';
 
 /** Cùng quy tắc lọc với hooks/useOrders.js ('Đã giao' khớp mọi trạng thái bắt đầu bằng "Đã giao"). */
 export const matchOrderFilter = (order, filterId) => {
@@ -35,6 +36,7 @@ export default function OrderCard({ order, onView, onEdit, onCancel }) {
   const [paying, setPaying] = useState(false);
   const [payError, setPayError] = useState('');
   const [showReview, setShowReview] = useState(false);
+  const [showHistory, setShowHistory] = useState(false); // mở lịch sử trạng thái ngay trên thẻ
   const daGiao = order.trangThai === 5; // Hoàn thành → được đánh giá (như Shopee)
 
   // VietQR đang dùng → mở lại trang QR; còn lại tạo giao dịch mới (link VNPay mới / QR mới)
@@ -75,15 +77,38 @@ export default function OrderCard({ order, onView, onEdit, onCancel }) {
         </div>
       </header>
 
-      {/* Danh sách sản phẩm — bấm để xem chi tiết */}
-      <button
-        type="button"
-        onClick={() => onView(order)}
-        className="w-full text-left divide-y divide-slate-100 hover:bg-slate-50/50 transition"
-        aria-label={`Xem chi tiết đơn ${order.id}`}
-      >
+      {/* Tiến trình đơn hàng (inline) + lịch sử trạng thái thu gọn */}
+      <div className="px-4 sm:px-5 pt-3 pb-2 border-b border-slate-100">
+        <OrderTimeline lichSu={order.lichSu} trangThai={order.trangThai} online={order.online !== false} compact showList={false} />
+        {(order.lichSu || []).length > 0 && (
+          <>
+            <button
+              type="button"
+              onClick={() => setShowHistory((v) => !v)}
+              aria-expanded={showHistory}
+              className="mt-2 w-full text-center text-[11px] font-bold text-indigo-600 hover:text-indigo-800"
+            >
+              {showHistory ? 'Ẩn lịch sử trạng thái ▴' : `Lịch sử trạng thái (${order.lichSu.length}) ▾`}
+            </button>
+            {showHistory && (
+              <div className="mt-2 rounded-xl bg-slate-50 border border-slate-100 p-3">
+                <OrderTimeline lichSu={order.lichSu} trangThai={order.trangThai} compact showSteps={false} />
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      {/* Danh sách sản phẩm — bấm 1 sản phẩm → trang chi tiết sản phẩm */}
+      <div className="divide-y divide-slate-100">
         {shown.map((it, idx) => (
-          <div key={`${it.name}-${it.size}-${idx}`} className="flex items-center gap-3 px-4 sm:px-5 py-3">
+          <button
+            type="button"
+            key={`${it.name}-${it.size}-${idx}`}
+            onClick={() => (it.productId ? navigate(`/san-pham/${it.productId}`) : onView(order))}
+            className="group w-full text-left flex items-center gap-3 px-4 sm:px-5 py-3 hover:bg-slate-50/70 transition"
+            title={it.productId ? 'Xem chi tiết sản phẩm' : 'Xem chi tiết đơn hàng'}
+          >
             <div className="w-16 h-16 shrink-0 rounded-xl overflow-hidden bg-slate-100 border border-slate-200">
               {it.image || (idx === 0 && order.image) ? (
                 <img src={it.image || order.image} alt={it.name} className="w-full h-full object-cover" loading="lazy" />
@@ -92,7 +117,7 @@ export default function OrderCard({ order, onView, onEdit, onCancel }) {
               )}
             </div>
             <div className="flex-1 min-w-0">
-              <p className="font-bold text-sm text-slate-900 line-clamp-1">{it.name}</p>
+              <p className="font-bold text-sm text-slate-900 line-clamp-1 group-hover:text-indigo-600 group-hover:underline">{it.name}</p>
               {it.code && <p className="font-mono text-[10px] text-slate-400">Mã SP: {it.code}</p>}
               <p className="text-slate-500 mt-0.5">
                 Phân loại: Size {it.size}{it.color ? ` · ${it.color}` : ''}
@@ -100,14 +125,15 @@ export default function OrderCard({ order, onView, onEdit, onCancel }) {
               <p className="text-slate-500">x{it.qty}</p>
             </div>
             <span className="font-bold text-slate-800 whitespace-nowrap">{formatVND(it.price)}</span>
-          </div>
+          </button>
         ))}
         {hidden > 0 && (
-          <div className="px-4 sm:px-5 py-2 text-center text-[11px] font-bold text-slate-500">
+          <button type="button" onClick={() => onView(order)}
+            className="w-full px-4 sm:px-5 py-2 text-center text-[11px] font-bold text-slate-500 hover:bg-slate-50 hover:text-indigo-600">
             Xem thêm {hidden} sản phẩm khác ▾
-          </div>
+          </button>
         )}
-      </button>
+      </div>
 
       {/* Chân thẻ: người nhận + tổng tiền + thao tác */}
       <footer className="px-4 sm:px-5 py-3.5 border-t border-slate-100 space-y-3">

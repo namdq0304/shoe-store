@@ -46,7 +46,7 @@ export default function ProductCard({ product, onSelect, showSaleBadge = false, 
 
   return (
     <div
-      className="bg-white border border-slate-200 rounded-2xl overflow-hidden hover:border-indigo-300 hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 flex flex-col cursor-pointer group"
+      className="bg-white border border-slate-200 rounded-xl sm:rounded-2xl overflow-hidden hover:border-indigo-300 hover:shadow-md sm:hover:-translate-y-0.5 transition-all duration-200 flex flex-col cursor-pointer group"
       onClick={handleClick}
     >
       {/* Ảnh */}
@@ -62,26 +62,26 @@ export default function ProductCard({ product, onSelect, showSaleBadge = false, 
         )}
 
         {showSaleBadge && isSale && (
-          <span className="absolute top-2 left-2 bg-red-500 text-white text-[10px] font-black px-2 py-0.5 rounded-full">
+          <span className="absolute top-1.5 left-1.5 sm:top-2 sm:left-2 bg-red-500 text-white text-[9px] sm:text-[10px] font-black px-1.5 sm:px-2 py-0.5 rounded-full">
             🔥 SALE
           </span>
         )}
         {discountPct > 0 && !isSale && (
-          <span className="absolute top-2 left-2 bg-indigo-600 text-white text-[10px] font-black px-2 py-0.5 rounded-full">
+          <span className="absolute top-1.5 left-1.5 sm:top-2 sm:left-2 bg-indigo-600 text-white text-[9px] sm:text-[10px] font-black px-1.5 sm:px-2 py-0.5 rounded-full">
             −{discountPct}%
           </span>
         )}
       </div>
 
       {/* Thông tin */}
-      <div className="p-3.5 flex flex-col flex-1">
-        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{brand}</span>
-        <h3 className="font-bold text-xs text-slate-800 line-clamp-2 mt-0.5 flex-1 group-hover:text-indigo-600 transition-colors">
+      <div className="p-2.5 sm:p-3.5 flex flex-col flex-1">
+        <span className="text-[9px] sm:text-[10px] font-bold text-slate-400 uppercase tracking-wider truncate">{brand}</span>
+        <h3 className="font-bold text-xs text-slate-800 line-clamp-2 leading-snug min-h-[2.5em] mt-0.5 flex-1 group-hover:text-indigo-600 transition-colors">
           {name}
         </h3>
-        <div className="flex items-center justify-between mt-3 pt-2.5 border-t border-slate-100 gap-1.5">
+        <div className="flex items-center justify-between mt-2 sm:mt-3 pt-2 sm:pt-2.5 border-t border-slate-100 gap-1.5">
           <div className="min-w-0 flex-1">
-            <span className="font-black text-sm text-amber-600">{formatVND(price)}</span>
+            <span className="block font-black text-[13px] sm:text-sm text-amber-600 truncate">{formatVND(price)}</span>
             {Number(orig) > Number(price) && (
               <span className="block text-[10px] text-slate-400 line-through">{formatVND(orig)}</span>
             )}
@@ -93,13 +93,14 @@ export default function ProductCard({ product, onSelect, showSaleBadge = false, 
               type="button"
               onClick={handleAddToCart}
               title="Thêm vào giỏ hàng"
-              className="px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-600 text-indigo-600 hover:text-white text-xs font-bold transition flex items-center gap-1 shadow-sm"
+              aria-label="Thêm vào giỏ hàng"
+              className="w-8 h-8 sm:w-auto sm:h-auto sm:px-2.5 sm:py-1.5 justify-center rounded-xl bg-indigo-50 hover:bg-indigo-600 text-indigo-600 hover:text-white text-xs font-bold transition flex items-center gap-1 shadow-sm"
             >
               <span>🛒</span>
               <span className="hidden sm:inline">Thêm</span>
             </button>
 
-            <span className="px-2.5 py-1.5 rounded-xl bg-slate-100 group-hover:bg-slate-200 text-xs font-bold transition text-slate-700">
+            <span className="hidden sm:inline-block px-2.5 py-1.5 rounded-xl bg-slate-100 group-hover:bg-slate-200 text-xs font-bold transition text-slate-700">
               Xem
             </span>
           </div>

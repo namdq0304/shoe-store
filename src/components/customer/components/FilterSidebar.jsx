@@ -42,7 +42,7 @@ export default function FilterSidebar({ filters, categories, brands, materials =
         setSelectedBrands(checked ? [...selectedBrands, b] : selectedBrands.filter((x) => x !== b));
     }
 
-    const labelCls = 'flex items-center space-x-2 text-xs text-slate-500 mb-1.5 cursor-pointer hover:text-slate-800 transition';
+    const labelCls = 'flex items-center space-x-2 text-xs text-slate-500 py-1 lg:py-0 mb-1 lg:mb-1.5 cursor-pointer hover:text-slate-800 transition';
      const getName = (item) =>
         item?.tenDanhMuc ?? item?.tenThuongHieu ?? item?.tenChatLieu ?? item?.ten ?? item?.name ?? '';
     return (
@@ -103,7 +103,7 @@ export default function FilterSidebar({ filters, categories, brands, materials =
                     const id = Number(b.id);
                     const checked = selectedBrands.some((x) => Number(x) === id);
                     return (
-                        <label key={b.id} className="flex items-center gap-2 text-xs">
+                        <label key={b.id} className="flex items-center gap-2 text-xs text-slate-600 py-1 lg:py-0.5 cursor-pointer">
                             <input
                                 type="checkbox"
                                 checked={checked}
@@ -123,14 +123,14 @@ export default function FilterSidebar({ filters, categories, brands, materials =
 
             <div>
                 <label className="text-xs font-bold text-slate-600 block mb-2">Kích Cỡ Giày (EU)</label>
-                <div className="grid grid-cols-3 gap-1.5">
+                <div className="grid grid-cols-4 lg:grid-cols-3 gap-1.5">
                     {sizes.map((s) => (
                         <button
                             key={s.id}
                             type="button"
                             aria-pressed={selectedSize === s.id}
                             onClick={() => setSelectedSize(selectedSize === s.id ? null : s.id)}
-                            className={`py-1.5 rounded-lg text-xs font-bold border transition ${
+                            className={`py-2 lg:py-1.5 rounded-lg text-xs font-bold border transition ${
                                 selectedSize === s.id ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-indigo-400'
                             }`}
                         >

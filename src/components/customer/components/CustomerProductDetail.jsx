@@ -144,8 +144,8 @@ export default function CustomerProductDetail({ product, onClose, onAddToCart, o
 
         <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-6">
 
-          {/* ── Cột ảnh (Slider) ── */}
-          <div>
+          {/* ── Cột ảnh (Slider) ── min-w-0: dải thumbnail nhiều ảnh không kéo cột tràn ra */}
+          <div className="min-w-0">
             <ImageSlider
               images={allImages}
               loading={loading}

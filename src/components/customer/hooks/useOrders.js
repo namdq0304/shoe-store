@@ -35,6 +35,7 @@ export const mapServerOrder = (h) => ({
     price: Number(c.donGia) || 0,
     image: c.hinhAnh ? toSrc(c.hinhAnh) : null,
     code: c.maSanPham || '',
+    productId: c.sanPhamId ?? null,
   })),
   image: (h.chiTiet || []).map((c) => c.hinhAnh).filter(Boolean).map(toSrc)[0] || null,
   lichSu: h.lichSu || [],

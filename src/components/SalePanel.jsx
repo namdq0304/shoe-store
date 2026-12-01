@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import saleSanPhamApi from '../api/saleSanPhamApi';
+import MoneyInput from './MoneyInput';
 
 const fmt = (v) => (v != null ? Number(v).toLocaleString('vi-VN') + '₫' : '—');
 const errMsg = (e, fb) => e?.response?.data?.message || e?.message || fb;
@@ -103,19 +104,28 @@ export default function SalePanel({ product, variants = [], isAdmin, onChanged }
   const loLo = preview && giaNhapMax > 0 && variants.some((x) => x.giaNhap && apDung(x.giaBan, form.loaiGiam, form.giaTriGiam) < Number(x.giaNhap));
 
   const PRESET = ['Flash Sale', 'Sale cuối tuần', 'Sale 11.11', 'Xả hàng cuối mùa'];
+  // Quy tắc chặt (khớp backend): mỗi sản phẩm tối đa 1 sale chưa kết thúc (đang chạy / sắp diễn ra / đang tắt chưa hết hạn)
+  const saleChuaKetThuc = list.find((s) => new Date(s.ngayKetThuc) > new Date());
 
   return (
     <div className="px-6 pb-5">
       <div className="flex items-center justify-between mb-2">
         <h4 className="text-xs font-black uppercase text-slate-700">🏷️ Sale sản phẩm</h4>
         {isAdmin && !form && (
-          <button onClick={openNew} disabled={variants.length === 0}
-            title={variants.length === 0 ? 'Thêm biến thể trước' : ''}
+          <button onClick={openNew} disabled={variants.length === 0 || !!saleChuaKetThuc}
+            title={variants.length === 0 ? 'Thêm biến thể trước'
+              : saleChuaKetThuc ? 'Mỗi sản phẩm chỉ được 1 sale — hãy bấm ⏹ Kết thúc ở sale hiện tại trước' : ''}
             className="px-3 py-1.5 bg-red-500 hover:bg-red-600 text-white text-[11px] font-black rounded-lg transition disabled:opacity-40">
             ＋ Tạo sale
           </button>
         )}
       </div>
+
+      {isAdmin && !form && saleChuaKetThuc && (
+        <p className="mb-2 text-[11px] text-slate-500">
+          ℹ️ Mỗi sản phẩm chỉ được 1 sale. Đang có “<b>{saleChuaKetThuc.tenChuongTrinh}</b>” chưa kết thúc — bấm <b>⏹ Kết thúc</b> nếu muốn tạo sale mới.
+        </p>
+      )}
 
       {error && (
         <div className="mb-2 p-2 rounded-lg bg-red-500/10 border border-red-500/30 text-red-600 text-[11px] flex gap-2">
@@ -150,8 +160,13 @@ export default function SalePanel({ product, variants = [], isAdmin, onChanged }
             </div>
             <div>
               <label className="block font-bold text-slate-600 mb-1">{form.loaiGiam === 1 ? 'Phần trăm giảm (%) *' : 'Số tiền giảm (₫) *'}</label>
-              <input type="number" min="0" value={form.giaTriGiam} onChange={(e) => setForm({ ...form, giaTriGiam: e.target.value })}
-                placeholder={form.loaiGiam === 1 ? '15' : '200000'} className={inputCls} />
+              {form.loaiGiam === 1 ? (
+                <input type="number" min="0" max="90" value={form.giaTriGiam} onChange={(e) => setForm({ ...form, giaTriGiam: e.target.value })}
+                  placeholder="15" className={inputCls} />
+              ) : (
+                <MoneyInput value={form.giaTriGiam} onChange={(e) => setForm({ ...form, giaTriGiam: e.target.value })}
+                  placeholder="200000" className={inputCls} />
+              )}
             </div>
             <div>
               <label className="block font-bold text-slate-600 mb-1">Bắt đầu *</label>
@@ -231,7 +246,7 @@ export default function SalePanel({ product, variants = [], isAdmin, onChanged }
                           <button disabled={saving} onClick={() => openEdit(s)}
                             className="px-2 py-1 bg-slate-50 border border-slate-300 rounded-lg text-[10px] font-bold text-lime-700">✏️</button>
                         )}
-                        {conHieuLuc && (
+                        {(conHieuLuc || (s.tinhTrang === 'DA_TAT' && new Date(s.ngayKetThuc) > new Date())) && (
                           <button disabled={saving}
                             onClick={() => window.confirm(`Kết thúc ngay "${s.tenChuongTrinh}"? Giá sẽ về giá bán gốc.`)
                               && run(() => saleSanPhamApi.ketThuc(s.id), 'Đã kết thúc sale')}

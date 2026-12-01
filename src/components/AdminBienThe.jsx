@@ -7,6 +7,7 @@ import mauSacApi from '../api/mauSacApi';
 import kichThuocApi from '../api/kichThuocApi';
 import Pagination from './Pagination';
 import { toSrc } from './customer/utils';
+import MoneyInput from './MoneyInput';
 
 const fmt = (v) => (v != null ? Number(v).toLocaleString('vi-VN') + '₫' : '—');
 const errMsg = (e, fb) => e?.response?.data?.message || e?.message || fb;
@@ -36,7 +37,8 @@ const SORTS = [
  * Quản lý biến thể (màu × size) của MỌI sản phẩm trên 1 màn: lọc theo sản phẩm / danh mục / hãng /
  * màu / size / tình trạng kho / khoảng giá; sửa nhanh tồn kho, giá nhập, giá bán ngay trên dòng.
  */
-export default function AdminBienThe({ isAdmin }) {
+/** sanPham = { id, ma, ten } → chỉ hiện biến thể của sản phẩm đó; onBoSanPham() bỏ lọc; onQuayLai() về Quản lý sản phẩm */
+export default function AdminBienThe({ isAdmin, sanPham = null, onBoSanPham, onQuayLai }) {
   const [filter, setFilter] = useState(EMPTY_FILTER);
   const [qDebounced, setQDebounced] = useState('');
   const [page, setPage] = useState(0);
@@ -78,6 +80,7 @@ export default function AdminBienThe({ isAdmin }) {
         mauSacId: f.mauSacId || undefined, kichThuocId: f.kichThuocId || undefined,
         tonKho: f.tonKho || undefined, giaMin: f.giaMin || undefined, giaMax: f.giaMax || undefined,
         chuaCoGia: f.chuaCoGia || undefined, conBan: true,
+        sanPhamId: sanPham?.id || undefined,
       };
       const res = await axiosClient.get('/chi-tiet-san-pham/quan-ly', { params });
       setData({
@@ -93,7 +96,7 @@ export default function AdminBienThe({ isAdmin }) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [qDebounced, page, pageSize, filter.danhMucId, filter.thuongHieuId, filter.mauSacId, filter.kichThuocId,
-      filter.tonKho, filter.giaMin, filter.giaMax, filter.chuaCoGia, filter.sort]);
+      filter.tonKho, filter.giaMin, filter.giaMax, filter.chuaCoGia, filter.sort, sanPham?.id]);
   useEffect(() => { load(); }, [load]);
 
   const setF = (k, v) => { setFilter((f) => ({ ...f, [k]: v })); if (k !== 'q') setPage(0); };
@@ -140,7 +143,7 @@ export default function AdminBienThe({ isAdmin }) {
       {sub && <div className="text-[11px] text-slate-500">{sub}</div>}
     </button>
   );
-  const cols = isAdmin ? 10 : 9;
+  const cols = isAdmin ? 8 : 7;
 
   return (
     <div className="space-y-5">
@@ -148,6 +151,16 @@ export default function AdminBienThe({ isAdmin }) {
         <h2 className="text-lg font-black uppercase text-slate-900">Quản Lý Biến Thể</h2>
         <p className="text-xs text-slate-500 mt-0.5">Mọi biến thể (màu × size) của sản phẩm đang bán — lọc, xem tồn kho và sửa nhanh giá / số lượng.</p>
       </div>
+
+      {sanPham && (
+        <div className="flex flex-wrap items-center gap-2 p-3 rounded-2xl bg-sky-50 border border-sky-200 text-xs">
+          {onQuayLai && (
+            <button onClick={onQuayLai} className="px-3 py-1.5 rounded-lg bg-white border border-sky-200 font-bold text-sky-700 hover:bg-sky-100">← Quay lại sản phẩm</button>
+          )}
+          <span className="text-slate-600">Đang xem biến thể của <b className="text-slate-900">{sanPham.ten}</b> <span className="font-mono text-slate-400">({sanPham.ma})</span></span>
+          <button onClick={() => { onBoSanPham?.(); setPage(0); }} className="ml-auto font-bold text-red-600 hover:underline">✕ Xem tất cả sản phẩm</button>
+        </div>
+      )}
 
       {/* Tổng quan kho — bấm để lọc */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
@@ -199,9 +212,9 @@ export default function AdminBienThe({ isAdmin }) {
           </div>
           <div className="flex items-center gap-1.5 text-xs text-slate-500">
             <span>Giá bán</span>
-            <input type="number" min="0" value={filter.giaMin} onChange={(e) => setF('giaMin', e.target.value)} placeholder="từ" className={`${selCls} w-28`} />
+            <MoneyInput value={filter.giaMin} onChange={(e) => setF('giaMin', e.target.value)} placeholder="từ" className={`${selCls} w-28`} />
             <span>–</span>
-            <input type="number" min="0" value={filter.giaMax} onChange={(e) => setF('giaMax', e.target.value)} placeholder="đến" className={`${selCls} w-28`} />
+            <MoneyInput value={filter.giaMax} onChange={(e) => setF('giaMax', e.target.value)} placeholder="đến" className={`${selCls} w-28`} />
           </div>
           <label className="flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer select-none">
             <input type="checkbox" checked={filter.chuaCoGia} onChange={(e) => setF('chuaCoGia', e.target.checked)} className="w-4 h-4 accent-lime-600" />
@@ -238,8 +251,6 @@ export default function AdminBienThe({ isAdmin }) {
               <th className="px-3 py-3 font-bold text-center">Tồn kho</th>
               {isAdmin && <th className="px-3 py-3 font-bold text-right">Giá nhập</th>}
               <th className="px-3 py-3 font-bold text-right">Giá bán</th>
-              <th className="px-3 py-3 font-bold text-right">Khách trả</th>
-              <th className="px-3 py-3 font-bold text-right">Lãi / đôi</th>
               <th className="px-3 py-3 font-bold text-center">Sửa</th>
             </tr>
           </thead>
@@ -252,8 +263,6 @@ export default function AdminBienThe({ isAdmin }) {
             )}
             {data.content.map((r) => {
               const editing = editId === r.id;
-              const khachTra = r.giaSale ?? r.giaBan;
-              const lai = isAdmin && khachTra != null && r.giaNhap != null ? Number(khachTra) - Number(r.giaNhap) : null;
               return (
                 <tr key={r.id} className="hover:bg-slate-50/50">
                   <td className="px-3 py-2">
@@ -287,27 +296,15 @@ export default function AdminBienThe({ isAdmin }) {
                   {isAdmin && (
                     <td className="px-3 py-2 text-right whitespace-nowrap">
                       {editing
-                        ? <input type="number" min="0" value={edit.giaNhap} onChange={(e) => setEdit({ ...edit, giaNhap: e.target.value })} className={`${cellInput} w-28`} />
+                        ? <MoneyInput value={edit.giaNhap} onChange={(e) => setEdit({ ...edit, giaNhap: e.target.value })} className={`${cellInput} w-28`} />
                         : <span className={r.giaNhap == null ? 'text-red-500 font-bold' : 'text-sky-700'}>{r.giaNhap == null ? 'Chưa có' : fmt(r.giaNhap)}</span>}
                     </td>
                   )}
                   <td className="px-3 py-2 text-right whitespace-nowrap">
                     {editing
-                      ? <input type="number" min="0" value={edit.giaBan} onChange={(e) => setEdit({ ...edit, giaBan: e.target.value })}
+                      ? <MoneyInput value={edit.giaBan} onChange={(e) => setEdit({ ...edit, giaBan: e.target.value })}
                           onKeyDown={(e) => e.key === 'Enter' && saveEdit(r)} className={`${cellInput} w-28`} />
                       : <span className={r.giaBan == null ? 'text-red-500 font-bold' : 'font-bold text-slate-800'}>{r.giaBan == null ? 'Chưa có' : fmt(r.giaBan)}</span>}
-                  </td>
-                  <td className="px-3 py-2 text-right whitespace-nowrap">
-                    {r.giaSale != null ? (
-                      <span title={r.tenSale || ''}>
-                        <span className="font-black text-red-600">{fmt(r.giaSale)}</span>
-                        <span className="block text-[10px] text-red-400">🏷️ {r.tenSale}</span>
-                      </span>
-                    ) : <span className="text-slate-400">{fmt(r.giaBan)}</span>}
-                  </td>
-                  <td className="px-3 py-2 text-right whitespace-nowrap">
-                    {lai == null ? <span className="text-slate-300">—</span>
-                      : <span className={lai < 0 ? 'text-red-600 font-bold' : 'text-emerald-700'}>{fmt(lai)}</span>}
                   </td>
                   <td className="px-3 py-2">
                     <div className="flex justify-center gap-1">

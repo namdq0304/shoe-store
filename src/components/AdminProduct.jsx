@@ -8,14 +8,24 @@ import chatLieuApi from '../api/chatLieuApi.js';
 import danhMucApi from '../api/danhMucApi.js';
 import xuatXuApi from '../api/xuatXuApi.js';
 import saleSanPhamApi from '../api/saleSanPhamApi';
+import kichThuocApi from '../api/kichThuocApi.js';
+import mauSacApi from '../api/mauSacApi.js';
+import MoneyInput from './MoneyInput';
 
 // Địa chỉ backend để hiển thị ảnh (urlAnh dạng "/api/hinh-anh/file/xxx.jpg")
 const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080';
 const toSrc = (url) => (!url ? '' : url.startsWith('http') ? url : BASE_URL + url);
 
 const fmtMoney = (v) => Number(v ?? 0).toLocaleString('vi-VN') + '₫';
+/** Khoảng giá: 1 giá → "1.690.000₫"; khác nhau → "1.690.000 – 2.190.000₫" */
+const fmtRange = (min, max) => {
+    if (min == null) return null;
+    if (max == null || Number(max) === Number(min)) return fmtMoney(min);
+    return `${Number(min).toLocaleString('vi-VN')} – ${fmtMoney(max)}`;
+};
 
-export default function AdminProduct({ isAdmin }) {
+/** onXemBienThe(p): mở màn Quản lý biến thể lọc sẵn sản phẩm p (AdminPos truyền vào) */
+export default function AdminProduct({ isAdmin, onXemBienThe }) {
 
     // ── Danh sách sản phẩm ─────────────────────────────────────────────────
     const [products, setProducts] = useState([]);
@@ -28,6 +38,36 @@ export default function AdminProduct({ isAdmin }) {
     const [debouncedSearch, setDebouncedSearch] = useState('');
     const [prodBrandFilter, setProdBrandFilter] = useState('all');
     const [prodStockFilter, setProdStockFilter] = useState('all');
+    const [prodSaleOnly, setProdSaleOnly] = useState(false); // lọc sản phẩm đang có sale (lọc ở backend)
+    // Lọc thêm (backend): danh mục, đối tượng + nâng cao: size / màu / khoảng giá (cùng 1 biến thể)
+    const [prodDanhMuc, setProdDanhMuc] = useState('');
+    const [prodTrangThai, setProdTrangThai] = useState(''); // '' tất cả | 'true' đang bán | 'false' ngừng bán
+    const [prodGioiTinh, setProdGioiTinh] = useState('');
+    const [showAdv, setShowAdv] = useState(false);
+    const [prodSize, setProdSize] = useState('');
+    const [prodMau, setProdMau] = useState('');
+    const [giaTu, setGiaTu] = useState('');
+    const [giaDen, setGiaDen] = useState('');
+    const [giaTuQ, setGiaTuQ] = useState('');
+    const [giaDenQ, setGiaDenQ] = useState('');
+    useEffect(() => {
+        const t = setTimeout(() => { setGiaTuQ(giaTu); setGiaDenQ(giaDen); setPage(0); }, 500);
+        return () => clearTimeout(t);
+    }, [giaTu, giaDen]);
+    const soLocNangCao = [prodSize, prodMau, giaTu, giaDen].filter(Boolean).length;
+    const [sizes, setSizes] = useState([]);
+    const [colors, setColors] = useState([]);
+    useEffect(() => {
+        kichThuocApi.getAll().then((r) => setSizes((Array.isArray(r) ? r : []).filter((x) => x.trangThai !== false)
+            .sort((a, b) => parseFloat(a.tenKichThuoc) - parseFloat(b.tenKichThuoc)))).catch(() => {});
+        mauSacApi.getAll().then((r) => setColors((Array.isArray(r) ? r : []).filter((x) => x.trangThai !== false))).catch(() => {});
+    }, []);
+    const resetLoc = () => {
+        setProdSearch(''); setProdBrandFilter('all'); setProdStockFilter('all'); setProdSaleOnly(false);
+        setProdDanhMuc(''); setProdGioiTinh(''); setProdTrangThai(''); setProdSize(''); setProdMau(''); setGiaTu(''); setGiaDen(''); setPage(0);
+    };
+    const coLoc = prodSearch || prodBrandFilter !== 'all' || prodStockFilter !== 'all' || prodSaleOnly
+        || prodDanhMuc || prodGioiTinh !== '' || prodTrangThai !== '' || soLocNangCao > 0;
 
     // ── Phân trang (backend đếm từ 0) ──────────────────────────────────────
     const [page, setPage] = useState(0);
@@ -102,7 +142,7 @@ export default function AdminProduct({ isAdmin }) {
     // Tải lại sản phẩm khi đổi trang / size / thương hiệu / từ khóa
     useEffect(() => {
         fetchProducts();
-    }, [page, pageSize, prodBrandFilter, debouncedSearch]);
+    }, [page, pageSize, prodBrandFilter, debouncedSearch, prodSaleOnly, prodStockFilter, prodDanhMuc, prodGioiTinh, prodTrangThai, prodSize, prodMau, giaTuQ, giaDenQ]);
 
     const fetchProducts = async () => {
         setProdLoading(true);
@@ -113,6 +153,15 @@ export default function AdminProduct({ isAdmin }) {
                 size: pageSize,
                 q: debouncedSearch,
                 thuongHieuId: prodBrandFilter === 'all' ? undefined : prodBrandFilter,
+                dangSale: prodSaleOnly || undefined,
+                tonKho: prodStockFilter === 'all' ? undefined : prodStockFilter,
+                danhMucId: prodDanhMuc || undefined,
+                trangThai: prodTrangThai === '' ? undefined : prodTrangThai,
+                gioiTinh: prodGioiTinh === '' ? undefined : prodGioiTinh,
+                kichThuocId: prodSize || undefined,
+                mauSacId: prodMau || undefined,
+                minPrice: giaTuQ || undefined,
+                maxPrice: giaDenQ || undefined,
             });
             setProducts(Array.isArray(data?.content) ? data.content : []);
             saleSanPhamApi.dangChay().then((m) => setSaleMap(m || {})).catch(() => setSaleMap({}));
@@ -156,13 +205,8 @@ export default function AdminProduct({ isAdmin }) {
         }
     };
 
-    // Bộ lọc tồn kho chạy ở client, chỉ áp dụng cho trang hiện tại
-    const filteredProducts = products.filter((p) => {
-        const stock = p.tongTonKho ?? 0;
-        if (prodStockFilter === 'low' && stock > 10) return false;
-        if (prodStockFilter === 'out' && stock > 0) return false;
-        return true;
-    });
+    // Mọi bộ lọc (kể cả tồn kho) chạy ở backend → phân trang / tổng số luôn đúng
+    const filteredProducts = products;
 
     const COLS = 8;
 
@@ -211,13 +255,64 @@ export default function AdminProduct({ isAdmin }) {
                 </select>
                 <select
                     value={prodStockFilter}
-                    onChange={(e) => setProdStockFilter(e.target.value)}
+                    onChange={(e) => { setProdStockFilter(e.target.value); setPage(0); }}
                     className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-[#c6f500] transition"
                 >
                     <option value="all">Tất cả tồn kho</option>
                     <option value="low">Sắp hết (≤ 10)</option>
                     <option value="out">Hết hàng</option>
                 </select>
+                <select
+                    value={prodTrangThai}
+                    onChange={(e) => { setProdTrangThai(e.target.value); setPage(0); }}
+                    className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-[#c6f500] transition"
+                    aria-label="Lọc theo trạng thái"
+                >
+                    <option value="">Tất cả trạng thái</option>
+                    <option value="true">Đang bán</option>
+                    <option value="false">Ngừng bán</option>
+                </select>
+                <select
+                    value={prodDanhMuc}
+                    onChange={(e) => { setProdDanhMuc(e.target.value); setPage(0); }}
+                    className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-[#c6f500] transition"
+                    aria-label="Lọc theo danh mục"
+                >
+                    <option value="">Tất cả danh mục</option>
+                    {danhMucs.map((d) => <option key={d.id} value={d.id}>{d.tenDanhMuc}</option>)}
+                </select>
+                <select
+                    value={prodGioiTinh}
+                    onChange={(e) => { setProdGioiTinh(e.target.value); setPage(0); }}
+                    className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-[#c6f500] transition"
+                    aria-label="Lọc theo đối tượng"
+                >
+                    <option value="">Mọi đối tượng</option>
+                    <option value="0">Nam</option>
+                    <option value="1">Nữ</option>
+                    <option value="3">Trẻ em</option>
+                </select>
+                <button
+                    type="button"
+                    onClick={() => setShowAdv((v) => !v)}
+                    aria-expanded={showAdv}
+                    className={`px-3 py-2 rounded-xl border text-xs font-bold transition whitespace-nowrap ${
+                        showAdv || soLocNangCao ? 'bg-slate-900 border-slate-900 text-white' : 'bg-white border-slate-200 text-slate-700 hover:border-slate-400'
+                    }`}
+                >
+                    ⚙️ Nâng cao{soLocNangCao ? ` (${soLocNangCao})` : ''} {showAdv ? '▴' : '▾'}
+                </button>
+                <button
+                    type="button"
+                    onClick={() => { setProdSaleOnly((v) => !v); setPage(0); }}
+                    aria-pressed={prodSaleOnly}
+                    title="Chỉ hiện sản phẩm có chương trình sale đang chạy"
+                    className={`px-3 py-2 rounded-xl border text-xs font-bold transition whitespace-nowrap ${
+                        prodSaleOnly ? 'bg-red-500 border-red-500 text-white' : 'bg-white border-slate-200 text-slate-700 hover:border-red-300 hover:text-red-600'
+                    }`}
+                >
+                    🏷️ Đang sale
+                </button>
                 <button
                     onClick={fetchProducts}
                     disabled={prodLoading}
@@ -227,6 +322,35 @@ export default function AdminProduct({ isAdmin }) {
                     {prodLoading ? '⏳' : '🔄'}
                 </button>
             </div>
+
+            {showAdv && (
+                <div className="flex flex-wrap items-center gap-2 p-3 rounded-2xl bg-slate-50 border border-slate-200">
+                    <select value={prodSize} onChange={(e) => { setProdSize(e.target.value); setPage(0); }}
+                        className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs" aria-label="Lọc theo size">
+                        <option value="">Mọi size</option>
+                        {sizes.map((k) => <option key={k.id} value={k.id}>Size {k.tenKichThuoc}</option>)}
+                    </select>
+                    <select value={prodMau} onChange={(e) => { setProdMau(e.target.value); setPage(0); }}
+                        className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs" aria-label="Lọc theo màu">
+                        <option value="">Mọi màu</option>
+                        {colors.map((m) => <option key={m.id} value={m.id}>{m.tenMau}</option>)}
+                    </select>
+                    <div className="flex items-center gap-1.5">
+                        <span className="text-xs text-slate-500">Giá bán</span>
+                        <MoneyInput value={giaTu} onChange={(e) => setGiaTu(e.target.value)} placeholder="từ"
+                            className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs w-28" aria-label="Giá từ" />
+                        <span className="text-slate-400">–</span>
+                        <MoneyInput value={giaDen} onChange={(e) => setGiaDen(e.target.value)} placeholder="đến"
+                            className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs w-28" aria-label="Giá đến" />
+                    </div>
+                    <span className="text-[11px] text-slate-400">Size + màu + giá phải cùng 1 biến thể</span>
+                </div>
+            )}
+            {coLoc && (
+                <div className="flex justify-end -mt-2">
+                    <button type="button" onClick={resetLoc} className="text-xs font-bold text-red-600 hover:underline">✕ Xóa toàn bộ bộ lọc</button>
+                </div>
+            )}
 
             {/* Lỗi API */}
             {prodError && (
@@ -280,12 +404,15 @@ export default function AdminProduct({ isAdmin }) {
                             const brand = brandMap.get(String(p.thuongHieuId)) || 'Chưa có';
                             const chatLieu = chatLieuMap.get(String(p.chatLieuId)) || '—';
                             const stock = p.tongTonKho ?? 0;
-                            const price = p.giaBan ?? 0;
+                            // Giá nằm ở từng biến thể → hiện khoảng giá các biến thể đang bán (backend tổng hợp)
+                            const giaGoc = fmtRange(p.giaMin ?? p.giaBan, p.giaMax);
+                            const giaSale = p.giaMinSale != null ? fmtRange(p.giaMinSale, p.giaMaxSale) : null;
+                            const chuaGia = Number(p.soBienTheChuaGia || 0);
                             const sale = saleMap[p.id];
-                            const imgSrc = toSrc(p.anhChinhUrl);
+                            const imgSrc = toSrc(p.urlAnhChinh ?? p.anhChinhUrl);
 
                             return (
-                                <tr key={p.id} className="hover:bg-slate-50/40 transition">
+                                <tr key={p.id} className={`hover:bg-slate-50/40 transition ${p.trangThai ? '' : 'bg-slate-50/60 opacity-60'}`}>
                                     {/* Ảnh */}
                                     <td className="px-4 py-3">
                                         {imgSrc
@@ -296,7 +423,10 @@ export default function AdminProduct({ isAdmin }) {
                                     {/* Tên / Mã */}
                                     <td className="px-4 py-3">
                                         <div className="font-bold text-slate-900 line-clamp-1 max-w-[200px]">{name}</div>
-                                        <div className="text-slate-500 font-mono mt-0.5">{p.maSanPham}</div>
+                                        <div className="text-slate-500 font-mono mt-0.5">
+                                            {p.maSanPham}
+                                            {!p.trangThai && <span className="ml-1.5 px-1.5 py-0.5 rounded bg-slate-200 text-slate-600 text-[9px] font-black font-sans">NGỪNG BÁN</span>}
+                                        </div>
                                     </td>
 
                                     {/* Thương hiệu */}
@@ -310,8 +440,20 @@ export default function AdminProduct({ isAdmin }) {
                                     </td>
 
                                     {/* Giá bán */}
-                                    <td className="px-4 py-3 text-right">
-                                        <div className="font-black text-lime-700">{fmtMoney(price)}</div>
+                                    <td className="px-4 py-3 text-right whitespace-nowrap">
+                                        {giaGoc == null ? (
+                                            <div className="font-bold text-red-500" title="Chưa biến thể nào có giá bán — vào Biến thể để nhập giá">Chưa có giá</div>
+                                        ) : giaSale && giaSale !== giaGoc ? (
+                                            <>
+                                                <div className="font-black text-red-600">{giaSale}</div>
+                                                <div className="text-[10px] text-slate-400 line-through">{giaGoc}</div>
+                                            </>
+                                        ) : (
+                                            <div className="font-black text-lime-700">{giaGoc}</div>
+                                        )}
+                                        {chuaGia > 0 && giaGoc != null && (
+                                            <div className="text-[10px] font-bold text-amber-600" title="Biến thể chưa có giá sẽ không bán được">⚠ {chuaGia} biến thể chưa có giá</div>
+                                        )}
                                         {sale && (
                                             <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-red-50 text-red-600 border border-red-200 text-[10px] font-black"
                                                   title={sale.tenChuongTrinh + ' — đến ' + new Date(sale.ngayKetThuc).toLocaleString('vi-VN')}>
@@ -347,6 +489,15 @@ export default function AdminProduct({ isAdmin }) {
                                     {/* Hành động */}
                                     <td className="px-4 py-3">
                                         <div className="flex items-center justify-center gap-1.5">
+                                            {onXemBienThe && (
+                                                <button
+                                                    onClick={() => onXemBienThe(p)}
+                                                    title="Xem / sửa các biến thể (màu × size) của sản phẩm này"
+                                                    className="px-3 py-1.5 bg-slate-50 hover:bg-sky-50 border border-slate-300 hover:border-sky-300 text-sky-700 text-[10px] font-bold rounded-lg transition whitespace-nowrap"
+                                                >
+                                                    🧩 Biến thể
+                                                </button>
+                                            )}
                                             {isAdmin && (
                                                 <button
                                                     onClick={() => openEdit(p)}
