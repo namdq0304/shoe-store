@@ -16,7 +16,7 @@ const STATUS_STYLES = [
   { test: (s) => s === 'Chờ thanh toán', icon: '💳', cls: 'bg-rose-50 text-rose-700 border-rose-200', hint: 'Đơn đang chờ bạn thanh toán' },
   { test: (s) => s === 'Chờ xác nhận', icon: '⏳', cls: 'bg-amber-50 text-amber-700 border-amber-200', hint: 'Shop đang xác nhận đơn hàng' },
   { test: (s) => s === 'Đang chuẩn bị', icon: '📦', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200', hint: 'Shop đã xác nhận, đang đóng gói' },
-  { test: (s) => s === 'Giao thất bại', icon: '⚠️', cls: 'bg-orange-50 text-orange-700 border-orange-200', hint: 'Giao chưa thành công, shop sẽ liên hệ lại' },
+  { test: (s) => typeof s === 'string' && s.startsWith('Giao thất bại'), icon: '⚠️', cls: 'bg-orange-50 text-orange-700 border-orange-200', hint: 'Giao hàng không thành công, đơn đã được hoàn về shop' },
   { test: (s) => s.includes('Đang giao'), icon: '🚚', cls: 'bg-sky-50 text-sky-700 border-sky-200', hint: 'Đơn hàng đang trên đường giao tới bạn' },
   { test: (s) => s.includes('Đã giao'), icon: '✅', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200', hint: 'Giao hàng thành công' },
   { test: (s) => s === 'Đã hủy', icon: '✕', cls: 'bg-red-50 text-red-600 border-red-200', hint: 'Đơn hàng đã bị hủy' },

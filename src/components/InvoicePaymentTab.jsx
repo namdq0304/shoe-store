@@ -2,6 +2,7 @@ import axiosClient from '../api/axiosClient';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import hoaDonApi from '../api/hoaDonApi';
 import OrderTimeline from './OrderTimeline';
+import { useConfirm } from './ConfirmDialog';
 import { toSrc } from './customer/utils';
 
 const money = (value) => Number(value || 0).toLocaleString('vi-VN') + ' ₫';
@@ -11,7 +12,7 @@ const STATUS = {
   1: { label: 'Đã thanh toán', cls: 'bg-emerald-50 text-emerald-700' },
   2: { label: 'Đang chuẩn bị', cls: 'bg-blue-50 text-blue-700' },
   3: { label: 'Đang giao', cls: 'bg-violet-50 text-violet-700' },
-  4: { label: 'Giao thất bại', cls: 'bg-orange-50 text-orange-700' },
+  4: { label: 'Giao thất bại - Hoàn hàng', cls: 'bg-orange-50 text-orange-700' },
   5: { label: 'Hoàn thành', cls: 'bg-green-50 text-green-700' },
   6: { label: 'Đã hủy', cls: 'bg-slate-100 text-slate-600' },
   7: { label: 'Chờ xác nhận', cls: 'bg-rose-50 text-rose-700' },
@@ -21,9 +22,19 @@ const STATUS = {
 const ONLINE_ACTIONS = {
   7: [{ to: 2, label: '✔ Xác nhận đơn', primary: true }],
   2: [{ to: 3, label: '🚚 Bàn giao vận chuyển', primary: true }],
-  3: [{ to: 5, label: '✅ Hoàn thành đơn', primary: true }], // hoàn thành = mặc định đã thu đủ tiền (server tự ghi nhận COD)
-  4: [{ to: 3, label: '🔁 Giao lại', primary: true }],
+  3: [
+    { to: 5, label: '✅ Hoàn thành đơn', primary: true }, // hoàn thành = mặc định đã thu đủ tiền (server tự ghi nhận COD)
+    { to: 4, label: '⚠️ Giao thất bại - Hoàn hàng' },      // trạng thái cuối: cộng lại tồn kho, không thao tác tiếp
+  ],
 };
+/** Trạng thái kết thúc — không hủy / chuyển tiếp được nữa */
+const KET_THUC = [4, 5, 6];
+/** Không cho hủy: đã kết thúc hoặc đơn đang giao (đã bàn giao vận chuyển) */
+const khongDuocHuy = (x) => KET_THUC.includes(trangThaiHienThi(x)) || x?.trangThai === 3;
+const lyDoKhongHuy = (x) => trangThaiHienThi(x) === 5 ? 'Hóa đơn đã hoàn thành — không thể hủy'
+  : x?.trangThai === 4 ? 'Đơn đã giao thất bại & hoàn hàng — không thể hủy'
+  : x?.trangThai === 3 ? 'Đơn đang giao — không thể hủy. Giao không được thì chọn "Giao thất bại - Hoàn hàng"'
+  : undefined;
 const isOnline = (x) => x?.loaiHoaDon === 'ONLINE';
 /** Hóa đơn tại quầy thanh toán xong lưu trạng thái 3 (quy ước cũ) — hiển thị là Hoàn thành, không phải Đang giao. */
 const trangThaiHienThi = (x) => (!isOnline(x) && x?.trangThai === 3 ? 5 : x?.trangThai);
@@ -39,6 +50,7 @@ export default function InvoicePaymentTab({ onPrintBill }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const { confirm, dialog: confirmDialog, isOpen: confirmOpen } = useConfirm();
 
   const loadInvoices = useCallback(async () => {
     setLoading(true); setError('');
@@ -97,14 +109,14 @@ export default function InvoicePaymentTab({ onPrintBill }) {
   useEffect(() => {
     if (!selected) return undefined;
     const onKey = (e) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || confirmOpen) return; // đang mở modal xác nhận → Esc chỉ đóng modal đó
       closeDetail();
     };
     window.addEventListener('keydown', onKey);
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = prevOverflow; };
-  }, [selected, closeDetail]);
+  }, [selected, closeDetail, confirmOpen]);
 
   const refreshSelected = async (id) => {
     const [detail, history] = await Promise.all([hoaDonApi.getById(id), hoaDonApi.getPayments(id)]);
@@ -114,12 +126,18 @@ export default function InvoicePaymentTab({ onPrintBill }) {
 
   const cancelInvoice = async () => {
     if (!selected) return;
-    let lyDo = 'Nhân viên hủy hóa đơn tại quầy';
-    if (isOnline(selected)) {
-      const input = window.prompt(`Lý do hủy đơn online ${selected.maHoaDon}:`, 'Hết hàng / không liên hệ được khách');
-      if (input === null) return;
-      lyDo = input.trim() || 'Nhân viên hủy đơn online';
-    } else if (!window.confirm(`Bạn chắc chắn muốn hủy hóa đơn ${selected.maHoaDon}?`)) return;
+    const online = isOnline(selected);
+    const kq = await confirm({
+      tone: 'danger',
+      title: 'Hủy hóa đơn',
+      message: <>Bạn chắc chắn muốn hủy {online ? 'đơn online' : 'hóa đơn'} <b className="font-mono text-slate-900">{selected.maHoaDon}</b>?</>,
+      warning: 'Hàng sẽ được cộng lại vào kho. Hóa đơn đã hủy không thể khôi phục.',
+      confirmText: 'Hủy hóa đơn',
+      cancelText: 'Không',
+      input: online ? { label: 'Lý do hủy', defaultValue: 'Hết hàng / không liên hệ được khách', placeholder: 'Nhập lý do hủy đơn…' } : undefined,
+    });
+    if (!kq) return;
+    const lyDo = online ? (kq.value || 'Nhân viên hủy đơn online') : 'Nhân viên hủy hóa đơn tại quầy';
     setBusy(true); setError('');
     try {
       await hoaDonApi.cancel(selected.id, lyDo);
@@ -132,13 +150,18 @@ export default function InvoicePaymentTab({ onPrintBill }) {
   // Đơn online VietQR: shop đối chiếu app ngân hàng (đúng số tiền + nội dung = mã đơn) rồi xác nhận
   const confirmTransfer = async () => {
     if (!selected) return;
-    const ma = window.prompt(
-      `Xác nhận đã nhận ${money(selected.thanhTien)} chuyển khoản cho đơn ${selected.maHoaDon}?\n` +
-      'Nhập mã giao dịch ngân hàng (có thể để trống):', '');
-    if (ma === null) return;
+    const kq = await confirm({
+      tone: 'success',
+      title: 'Xác nhận đã nhận chuyển khoản',
+      message: <>Đã nhận <b className="text-slate-900">{money(selected.thanhTien)}</b> chuyển khoản cho đơn <b className="font-mono text-slate-900">{selected.maHoaDon}</b>?</>,
+      warning: 'Chỉ xác nhận khi đã thấy giao dịch đúng số tiền và nội dung trong app ngân hàng.',
+      confirmText: 'Xác nhận đã nhận',
+      input: { label: 'Mã giao dịch ngân hàng', placeholder: 'Có thể để trống', rows: 1 },
+    });
+    if (!kq) return;
     setBusy(true); setError('');
     try {
-      const updated = await axiosClient.post(`/hoa-don/${selected.id}/xac-nhan-chuyen-khoan`, { maGiaoDich: ma.trim() || null });
+      const updated = await axiosClient.post(`/hoa-don/${selected.id}/xac-nhan-chuyen-khoan`, { maGiaoDich: kq.value || null });
       await refreshSelected(updated.id); await loadInvoices();
       setNotice(`Đã xác nhận chuyển khoản đơn ${updated.maHoaDon} — đơn chuyển sang "Chờ xác nhận".`);
     } catch (e) { setError(e.message || 'Xác nhận chuyển khoản thất bại.'); }
@@ -147,9 +170,35 @@ export default function InvoicePaymentTab({ onPrintBill }) {
 
   const changeStatus = async (nextStatus) => {
     if (!selected) return;
+    let lyDo = 'Cập nhật từ màn hình quản lý hóa đơn';
+    const ma = <b className="font-mono text-slate-900">{selected.maHoaDon}</b>;
+    if (Number(nextStatus) === 4) {
+      const kq = await confirm({
+        tone: 'warning',
+        title: 'Giao thất bại - Hoàn hàng',
+        message: <>Xác nhận đơn {ma} giao không thành công?</>,
+        warning: 'Hàng sẽ được hoàn về kho (cộng lại số lượng) và đơn KHÔNG thao tác được nữa.',
+        confirmText: 'Xác nhận giao thất bại',
+        input: { label: 'Lý do', defaultValue: 'Khách không nhận hàng / không liên lạc được', placeholder: 'Để trống nếu không muốn ghi lý do' },
+      });
+      if (!kq) return;
+      lyDo = kq.value.slice(0, 255) || null; // để trống → không lưu lý do, giao diện tự ẩn dòng lý do
+    } else {
+      const tu = STATUS[trangThaiHienThi(selected)]?.label || selected.trangThai;
+      const den = STATUS[Number(nextStatus)]?.label || nextStatus;
+      const kq = await confirm({
+        tone: Number(nextStatus) === 5 ? 'success' : 'primary',
+        title: 'Chuyển trạng thái đơn',
+        message: <>Chuyển đơn {ma} từ <b className="text-slate-900">"{tu}"</b> sang <b className="text-slate-900">"{den}"</b>?</>,
+        warning: Number(nextStatus) === 5 ? 'Đơn hoàn thành sẽ không thể hủy hay thay đổi nữa.'
+          : Number(nextStatus) === 3 ? 'Đơn đang giao sẽ KHÔNG hủy được nữa.' : undefined,
+        confirmText: `Chuyển sang "${den}"`,
+      });
+      if (!kq) return;
+    }
     setBusy(true); setError('');
     try {
-      const updated = await hoaDonApi.updateStatus(selected.id, { trangThai: Number(nextStatus), lyDo: 'Cập nhật từ màn hình quản lý hóa đơn' });
+      const updated = await hoaDonApi.updateStatus(selected.id, { trangThai: Number(nextStatus), lyDo });
       setSelected(updated); await loadInvoices();
       setNotice(`Đã chuyển ${updated.maHoaDon} sang "${STATUS[trangThaiHienThi(updated)]?.label || updated.trangThai}".`);
     } catch (e) { setError(e.message || 'Cập nhật trạng thái thất bại.'); }
@@ -217,7 +266,7 @@ export default function InvoicePaymentTab({ onPrintBill }) {
       <div role="dialog" aria-modal="true" className="relative w-full max-w-5xl rounded-2xl bg-white p-4 shadow-2xl sm:p-6">
         {error && <div className="mb-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
         {notice && <div className="mb-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{notice}</div>}
-        <div className="flex flex-col gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-xs text-slate-500">Chi tiết hóa đơn</p><h2 className="text-xl font-bold text-slate-900">{selected.maHoaDon}</h2><p className="text-sm text-slate-500">{selected.tenKhachHang || 'Khách vãng lai'} · {dateText(selected.ngayTao)}</p></div><div className="flex flex-wrap gap-2"><button disabled={busy || [5,6].includes(selected.trangThai)} onClick={cancelInvoice} className="rounded-xl border border-rose-200 px-4 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-40">Hủy hóa đơn</button>{onPrintBill && <button onClick={() => onPrintBill(selected.id)} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">🖨️ In lại bill</button>}<button onClick={closeDetail} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600">Đóng</button></div></div>
+        <div className="flex flex-col gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-xs text-slate-500">Chi tiết hóa đơn</p><h2 className="text-xl font-bold text-slate-900">{selected.maHoaDon}</h2><p className="text-sm text-slate-500">{selected.tenKhachHang || 'Khách vãng lai'} · {dateText(selected.ngayTao)}</p></div><div className="flex flex-wrap gap-2"><button disabled={busy || khongDuocHuy(selected)} onClick={cancelInvoice} title={lyDoKhongHuy(selected)} className="rounded-xl border border-rose-200 px-4 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-40">Hủy hóa đơn</button>{onPrintBill && <button onClick={() => onPrintBill(selected.id)} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">🖨️ In lại bill</button>}<button onClick={closeDetail} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600">Đóng</button></div></div>
         {isOnline(selected) && <div className="mt-4 grid gap-4 rounded-2xl border border-sky-100 bg-sky-50/50 p-4 text-sm md:grid-cols-2">
           <div className="space-y-1">
             <p className="text-xs font-bold uppercase tracking-wide text-sky-700">🌐 Đơn online · Giao hàng</p>
@@ -238,7 +287,7 @@ export default function InvoicePaymentTab({ onPrintBill }) {
                 <button disabled={busy} onClick={confirmTransfer} className="rounded-xl bg-emerald-600 px-4 py-2 font-semibold text-white hover:bg-emerald-700 disabled:opacity-40">✔ Xác nhận đã nhận chuyển khoản</button>
                 <p className="text-xs text-slate-600">Mở app ngân hàng, tìm giao dịch <b>{money(selected.thanhTien)}</b> với nội dung <b className="font-mono">{selected.maHoaDon}</b>. Đúng thì bấm xác nhận → đơn sang <b>Chờ xác nhận</b>.</p>
               </div> : <p className="text-xs text-slate-600">💳 Đang chờ khách thanh toán qua <b>VNPay</b>. Hệ thống tự cập nhật khi VNPay báo kết quả; quá hạn sẽ tự hủy và hoàn kho.</p>
-            ) : <p className="text-slate-500">{trangThaiHienThi(selected) === 5 ? 'Đơn đã hoàn thành.' : selected.trangThai === 6 ? 'Đơn đã hủy (đã hoàn kho).' : '—'}</p>}
+            ) : <p className="text-slate-500">{trangThaiHienThi(selected) === 5 ? 'Đơn đã hoàn thành.' : selected.trangThai === 6 ? 'Đơn đã hủy (đã hoàn kho).' : selected.trangThai === 4 ? 'Đơn giao thất bại — hàng đã hoàn về kho, không thao tác tiếp được.' : '—'}</p>}
             {isOnline(selected) && selected.trangThai === 3 && Number(selected.conPhaiTra) > 0 && <p className="text-xs text-slate-600">💵 Bấm <b>Hoàn thành đơn</b> khi đã giao xong — hệ thống tự ghi nhận đã thu tiền (COD).</p>}
             {selected.trangThai === 7 && <p className="text-xs text-slate-500">Kiểm tra hàng & thông tin người nhận rồi xác nhận. Không xử lý được thì bấm <b>Hủy hóa đơn</b> (tự hoàn kho).</p>}
           </div>
@@ -287,6 +336,7 @@ export default function InvoicePaymentTab({ onPrintBill }) {
       </div>
       </div>}
 
+      {confirmDialog}
     </div>
   );
 }

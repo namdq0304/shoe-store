@@ -217,6 +217,7 @@ export default function BanHangTaiKho({ session }) {
         items: [...b.items, {
           chiTietId: bt.id,
           maChiTiet: bt.maChiTiet,
+          maSanPham: sp?.maSanPham || '',
           tenSanPham: sp?.tenSanPham || '',
           tenMau: bt.tenMau,
           tenKichThuoc: bt.tenKichThuoc,
@@ -566,7 +567,14 @@ export default function BanHangTaiKho({ session }) {
                 cur.items.map((item, idx) => (
                   <div key={item.chiTietId} className="p-2.5 bg-slate-50 rounded-xl border border-slate-200 text-xs space-y-1">
                     <div className="flex justify-between">
-                      <span className="font-bold text-slate-900 line-clamp-1">{item.tenSanPham}</span>
+                      <span className="min-w-0">
+                        <span className="font-bold text-slate-900 line-clamp-1">{item.tenSanPham}</span>
+                        {(item.maSanPham || item.maChiTiet) && (
+                          <span className="block font-mono text-[10px] text-violet-700">
+                            {[item.maSanPham, item.maChiTiet].filter(Boolean).join(' · ')}
+                          </span>
+                        )}
+                      </span>
                       <button onClick={() => handleRemovePosItem(idx)} className="text-slate-500 hover:text-red-600 font-bold ml-2">✕</button>
                     </div>
                     <div className="flex justify-between text-slate-500 text-[11px]">
@@ -815,6 +823,9 @@ function ConfirmTaoHoaDon({ soHoaDon, bill, subtotal, tienGiam, total, tienThoi,
             <div key={i} className={row}>
               <span className="min-w-0 text-slate-700">
                 <span className="line-clamp-1 font-semibold">{x.tenSanPham}</span>
+                {(x.maSanPham || x.maChiTiet) && (
+                  <span className="block font-mono text-[10px] text-violet-700">{[x.maSanPham, x.maChiTiet].filter(Boolean).join(' · ')}</span>
+                )}
                 <span className="text-[11px] text-slate-400">Size {x.tenKichThuoc} • {x.tenMau} × {x.qty}</span>
               </span>
               <span className="shrink-0 font-semibold">{fmtMoney(x.donGia * x.qty)}</span>

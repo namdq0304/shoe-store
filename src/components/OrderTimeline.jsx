@@ -48,6 +48,12 @@ export default function OrderTimeline({ lichSu = [], trangThai, online = false, 
   const daHuy = trangThai === 6;
   const current = stepIndex(trangThai);
   const lyDoHuy = daHuy ? [...events].reverse().find((e) => e.trangThaiMoi === 6)?.lyDo : null;
+  const giaoThatBai = trangThai === 4;
+  // Lý do giao thất bại (bỏ tiền tố cũ "Giao thất bại - hoàn hàng:" nếu có); rỗng → không hiện
+  const lyDoThatBai = giaoThatBai
+    ? ([...events].reverse().find((e) => e.trangThaiMoi === 4)?.lyDo || '')
+        .replace(/^giao thất bại\s*-\s*hoàn hàng:\s*/i, '').trim()
+    : '';
 
   // Thời điểm đạt mỗi bước: bước "Đặt hàng" = sự kiện đầu tiên; các bước khác = lần gần nhất chuyển sang trạng thái đó
   const timeOf = (step, i) => {
@@ -88,6 +94,13 @@ export default function OrderTimeline({ lichSu = [], trangThai, online = false, 
             );
           })}
         </ol>
+      )}
+
+      {showSteps && giaoThatBai && (
+        <div className={`rounded-xl border border-orange-200 bg-orange-50 px-3 py-2 ${text} text-orange-700`}>
+          ⚠️ Giao hàng thất bại — hàng đã hoàn về shop
+          {lyDoThatBai && <p className="mt-0.5"><span className="font-semibold">Lý do:</span> {lyDoThatBai}</p>}
+        </div>
       )}
 
       {showSteps && daHuy && (
