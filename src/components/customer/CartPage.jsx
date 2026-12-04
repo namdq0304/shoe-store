@@ -85,7 +85,29 @@ export default function CartPage() {
     setVoucherFeedback(null);
   };
 
+  // Tồn kho từng dòng (chỉ giỏ trên server mới có tonKho; giỏ khách vãng lai bỏ qua)
+  const tinhTrangKho = (item) => {
+    const ton = item.tonKho;
+    if (ton == null) return null;
+    if (ton <= 0) return { hetHang: true, ton: 0 };
+    if (item.qty > ton) return { vuotTon: true, ton };
+    return { ton };
+  };
+  const coHangLoi = cart.some((it) => {
+    const k = tinhTrangKho(it);
+    return k && (k.hetHang || k.vuotTon);
+  });
+
+  const handleUpdateQty = async (idx, delta) => {
+    const r = await updateQty(idx, delta);
+    if (r && r.ok === false && r.message) alert(r.message);
+  };
+
   const handleCheckoutClick = () => {
+    if (coHangLoi) {
+      alert('Giỏ hàng có sản phẩm đã hết hàng hoặc vượt số lượng tồn kho. Vui lòng xóa hoặc giảm số lượng trước khi đặt hàng.');
+      return;
+    }
     if (!session) {
       alert('⚠️ Vui lòng đăng nhập để tiến hành đặt hàng!');
       navigate('/login', { state: { from: '/thanh-toan' } });
@@ -191,20 +213,22 @@ export default function CartPage() {
                     const prod = item.product || {};
                     const imgUrl = toSrc(prod.image || prod.urlAnhChinh || '');
                     const itemTotal = (Number(prod.price) || 0) * (Number(item.qty) || 1);
+                    const kho = tinhTrangKho(item);
+                    const hetHang = !!kho?.hetHang;
 
                     return (
                         <div
                             key={`${prod.id}-${item.size}-${item.color}-${idx}`}
-                            className="
+                            className={`
         grid grid-cols-1
         sm:grid-cols-[minmax(0,1fr)_auto]
         lg:grid-cols-12
         gap-4 lg:gap-3
         p-4 sm:p-5 lg:p-6
         border-b border-slate-100
-        hover:bg-slate-50/60
         transition-colors
-      "
+        ${hetHang ? 'bg-slate-50 opacity-70' : 'hover:bg-slate-50/60'}
+      `}
                         >
                           {/* Thông tin sản phẩm */}
                           <div className="lg:col-span-6 flex items-start gap-3 sm:gap-4 min-w-0">
@@ -257,6 +281,30 @@ export default function CartPage() {
                                 )}
                               </div>
 
+                              {/* Cảnh báo tồn kho */}
+                              {hetHang && (
+                                <p className="mt-2 inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-red-50 border border-red-200 text-[11px] font-black text-red-600">
+                                  ⛔ Đã hết hàng — vui lòng xóa khỏi giỏ
+                                </p>
+                              )}
+                              {kho?.vuotTon && (
+                                <p className="mt-2 flex flex-wrap items-center gap-2 text-[11px] font-bold text-amber-700">
+                                  <span className="px-2 py-1 rounded-lg bg-amber-50 border border-amber-200">
+                                    ⚠️ Chỉ còn {kho.ton} đôi trong kho
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleUpdateQty(idx, kho.ton - item.qty)}
+                                    className="underline hover:text-amber-900"
+                                  >
+                                    Giảm về {kho.ton}
+                                  </button>
+                                </p>
+                              )}
+                              {kho && !hetHang && !kho.vuotTon && kho.ton <= 3 && (
+                                <p className="mt-2 text-[11px] font-bold text-amber-600">Chỉ còn {kho.ton} đôi</p>
+                              )}
+
                               {/* Xóa trên mobile */}
                               <button
                                   onClick={() => removeFromCart(idx)}
@@ -302,9 +350,14 @@ export default function CartPage() {
             Số lượng
           </span>
 
+                              {hetHang ? (
+                                <span className="px-3 py-1.5 rounded-xl bg-red-50 border border-red-200 text-[11px] font-black text-red-600 whitespace-nowrap">
+                                  Hết hàng
+                                </span>
+                              ) : (
                               <div className="inline-flex items-center border border-slate-200 rounded-xl bg-slate-50 p-0.5 shrink-0">
                                 <button
-                                    onClick={() => updateQty(idx, -1)}
+                                    onClick={() => handleUpdateQty(idx, -1)}
                                     className="w-8 h-8 rounded-lg bg-white hover:bg-slate-100 text-slate-700 font-bold flex items-center justify-center shadow-sm"
                                     title="Giảm số lượng"
                                 >
@@ -316,13 +369,15 @@ export default function CartPage() {
             </span>
 
                                 <button
-                                    onClick={() => updateQty(idx, 1)}
-                                    className="w-8 h-8 rounded-lg bg-white hover:bg-slate-100 text-slate-700 font-bold flex items-center justify-center shadow-sm"
-                                    title="Tăng số lượng"
+                                    onClick={() => handleUpdateQty(idx, 1)}
+                                    disabled={kho != null && item.qty >= kho.ton}
+                                    className="w-8 h-8 rounded-lg bg-white hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed text-slate-700 font-bold flex items-center justify-center shadow-sm"
+                                    title={kho != null && item.qty >= kho.ton ? `Tối đa ${kho.ton} đôi` : 'Tăng số lượng'}
                                 >
                                   +
                                 </button>
                               </div>
+                              )}
                             </div>
 
                             {/* Thành tiền */}
@@ -499,10 +554,16 @@ export default function CartPage() {
                 </div>
 
                 {/* CTA Đặt Hàng */}
+                {coHangLoi && (
+                  <p className="text-[11px] font-bold text-red-600 bg-red-50 border border-red-200 rounded-xl p-2.5">
+                    Giỏ có sản phẩm đã hết hàng hoặc vượt tồn kho. Xóa hoặc giảm số lượng để tiếp tục đặt hàng.
+                  </p>
+                )}
                 <button
                   type="button"
                   onClick={handleCheckoutClick}
-                  className="w-full py-4 bg-indigo-600 hover:bg-indigo-700 text-white font-black uppercase text-xs rounded-2xl transition shadow-indigo hover:shadow-lg flex items-center justify-center gap-2 group cursor-pointer"
+                  disabled={coHangLoi}
+                  className="w-full py-4 bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 disabled:shadow-none disabled:cursor-not-allowed text-white font-black uppercase text-xs rounded-2xl transition shadow-indigo hover:shadow-lg flex items-center justify-center gap-2 group cursor-pointer"
                 >
                   <span>Tiến Hành Đặt Hàng</span>
                   <span className="group-hover:translate-x-1 transition-transform">➔</span>
