@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { authApi } from '../api';
 import { useAuthStore } from '../store';
+import useAdminFont from './admin/useAdminFont';
 import {
   AuthShell, Field, PasswordField, Alert, SubmitButton, Icon, FullPageSpinner,
 } from './auth/AuthUI.jsx';
@@ -9,6 +10,7 @@ import {
 const STAFF_ROLES = ['ADMIN', 'NHAN_VIEN'];
 
 export default function AdminLogin() {
+  useAdminFont();
   const navigate = useNavigate();
   const login         = useAuthStore((s) => s.login);
   const session       = useAuthStore((s) => s.session);

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import useAdminFont from './admin/useAdminFont';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuthStore } from '../store';
 import axiosClient from '../api/axiosClient';
@@ -21,6 +22,7 @@ const fmtMoney = (v) => Number(v ?? 0).toLocaleString('vi-VN') + '₫';
 const TAB_AN = new Set(['banner', 'shift', 'returns', 'chat']);
 
 export default function AdminPos({ session: propSession, onLogout: propLogout }) {
+  useAdminFont();
   const navigate = useNavigate();
   const storeSession = useAuthStore((s) => s.session);
   const storeLogout = useAuthStore((s) => s.logout);
@@ -339,7 +341,7 @@ export default function AdminPos({ session: propSession, onLogout: propLogout })
               </div>
 
               {/* KPI SUMMARY CARDS */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
                 <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-2">
                   <div className="flex justify-between items-center text-xs text-slate-500">
                     <span>Tổng Doanh Thu</span>
@@ -382,22 +384,6 @@ export default function AdminPos({ session: propSession, onLogout: propLogout })
                   <div className="text-[11px] text-slate-500">Sản phẩm tồn thấp: <b>{stats ? stats.tonKhoThap.length : 0}</b></div>
                 </div>
 
-                {/* Lợi nhuận gộp — tính theo giá vốn chụp lúc bán nên đổi giá nhập / giá bán không làm sai số cũ */}
-                <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-2"
-                     title="Tiền hàng − tiền giảm − giá vốn lúc bán. Đổi giá sản phẩm sau này không làm thay đổi số liệu đã bán.">
-                  <div className="flex justify-between items-center text-xs text-slate-500">
-                    <span>Lợi Nhuận Gộp</span>
-                  </div>
-                  <div className={`text-2xl font-black ${stats && Number(stats.kpi.loiNhuanGop) < 0 ? 'text-red-600' : 'text-emerald-700'}`}>
-                    {stats && stats.kpi.loiNhuanGop != null ? fmtMoney(stats.kpi.loiNhuanGop) : '...'}
-                  </div>
-                  <div className="text-[11px] text-slate-500">
-                    Giá vốn: <b>{stats && stats.kpi.tongGiaVon != null ? fmtMoney(stats.kpi.tongGiaVon) : '—'}</b>
-                    {stats?.kpi.soDongThieuGiaVon > 0 && (
-                      <span className="text-amber-600"> · {stats.kpi.soDongThieuGiaVon} dòng chưa có giá vốn</span>
-                    )}
-                  </div>
-                </div>
               </div>
 
               {/* CHARTS ROW */}

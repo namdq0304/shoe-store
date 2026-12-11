@@ -36,8 +36,10 @@ const lyDoKhongHuy = (x) => trangThaiHienThi(x) === 5 ? 'Hóa đơn đã hoàn t
   : x?.trangThai === 3 ? 'Đơn đang giao — không thể hủy. Giao không được thì chọn "Giao thất bại - Hoàn hàng"'
   : undefined;
 const isOnline = (x) => x?.loaiHoaDon === 'ONLINE';
+/** Đơn có giao hàng: online hoặc bán tại quầy giao về nhà (GIAO_HANG) — cùng luồng 2 → 3 → 5 / 4. */
+const isGiaoHang = (x) => x?.loaiHoaDon === 'ONLINE' || x?.loaiHoaDon === 'GIAO_HANG';
 /** Hóa đơn tại quầy thanh toán xong lưu trạng thái 3 (quy ước cũ) — hiển thị là Hoàn thành, không phải Đang giao. */
-const trangThaiHienThi = (x) => (!isOnline(x) && x?.trangThai === 3 ? 5 : x?.trangThai);
+const trangThaiHienThi = (x) => (!isGiaoHang(x) && x?.trangThai === 3 ? 5 : x?.trangThai);
 
 /** onPrintBill(id): tùy chọn — in lại bill K80 (AdminPos truyền vào). */
 export default function InvoicePaymentTab({ onPrintBill }) {
@@ -126,18 +128,20 @@ export default function InvoicePaymentTab({ onPrintBill }) {
 
   const cancelInvoice = async () => {
     if (!selected) return;
-    const online = isOnline(selected);
+    const online = isGiaoHang(selected);
     const kq = await confirm({
       tone: 'danger',
       title: 'Hủy hóa đơn',
-      message: <>Bạn chắc chắn muốn hủy {online ? 'đơn online' : 'hóa đơn'} <b className="font-mono text-slate-900">{selected.maHoaDon}</b>?</>,
-      warning: 'Hàng sẽ được cộng lại vào kho. Hóa đơn đã hủy không thể khôi phục.',
+      message: <>Bạn chắc chắn muốn hủy {isOnline(selected) ? 'đơn online' : online ? 'đơn giao hàng' : 'hóa đơn'} <b className="font-mono text-slate-900">{selected.maHoaDon}</b>?</>,
+      warning: online && !isOnline(selected) && Number(selected.daThanhToan || 0) > 0
+        ? 'Hàng sẽ được cộng lại vào kho. Khách đã trả tiền tại quầy — nhớ hoàn tiền cho khách. Hóa đơn đã hủy không thể khôi phục.'
+        : 'Hàng sẽ được cộng lại vào kho. Hóa đơn đã hủy không thể khôi phục.',
       confirmText: 'Hủy hóa đơn',
       cancelText: 'Không',
       input: online ? { label: 'Lý do hủy', defaultValue: 'Hết hàng / không liên hệ được khách', placeholder: 'Nhập lý do hủy đơn…' } : undefined,
     });
     if (!kq) return;
-    const lyDo = online ? (kq.value || 'Nhân viên hủy đơn online') : 'Nhân viên hủy hóa đơn tại quầy';
+    const lyDo = online ? (kq.value || (isOnline(selected) ? 'Nhân viên hủy đơn online' : 'Nhân viên hủy đơn giao hàng')) : 'Nhân viên hủy hóa đơn tại quầy';
     setBusy(true); setError('');
     try {
       await hoaDonApi.cancel(selected.id, lyDo);
@@ -236,7 +240,7 @@ export default function InvoicePaymentTab({ onPrintBill }) {
           <table className="w-full min-w-[840px] text-left text-sm">
             <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="px-4 py-3">Mã hóa đơn</th><th className="px-4 py-3">Loại</th><th className="px-4 py-3">Khách hàng</th><th className="px-4 py-3">Ngày tạo</th><th className="px-4 py-3 text-right">Tổng tiền</th><th className="px-4 py-3">Trạng thái</th><th className="px-4 py-3">Chi tiết</th></tr></thead>
             <tbody className="divide-y divide-slate-100">
-              {loading ? <tr><td colSpan="7" className="p-8 text-center text-slate-500">Đang tải hóa đơn...</td></tr> : paged.length === 0 ? <tr><td colSpan="7" className="p-8 text-center text-slate-500">Không có hóa đơn phù hợp.</td></tr> : paged.map(x => <tr key={x.id} className={`hover:bg-slate-50/70 ${x.trangThai === 7 ? 'bg-rose-50/40' : ''}`}><td className="px-4 py-3 font-mono font-semibold text-violet-700">{x.maHoaDon}</td><td className="px-4 py-3">{isOnline(x) ? <span className="rounded-full bg-sky-50 px-2 py-0.5 text-xs font-semibold text-sky-700">🌐 Online</span> : <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">🏪 Tại quầy</span>}</td><td className="px-4 py-3">{x.tenKhachHang || 'Khách vãng lai'}{isOnline(x) && x.tenNguoiNhan && x.tenNguoiNhan !== x.tenKhachHang && <span className="block text-xs text-slate-500">Nhận: {x.tenNguoiNhan}</span>}</td><td className="px-4 py-3 text-slate-500">{dateText(x.ngayTao)}</td><td className="px-4 py-3 text-right font-semibold">{money(x.thanhTien)}</td><td className="px-4 py-3"><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${STATUS[trangThaiHienThi(x)]?.cls || 'bg-slate-100 text-slate-600'}`}>{STATUS[trangThaiHienThi(x)]?.label || 'Không rõ'}</span></td><td className="px-4 py-3"><button onClick={() => openDetail(x)} className="rounded-lg border border-violet-200 px-3 py-1.5 text-xs font-semibold text-violet-700 hover:bg-violet-50">Xem</button></td></tr>)}
+              {loading ? <tr><td colSpan="7" className="p-8 text-center text-slate-500">Đang tải hóa đơn...</td></tr> : paged.length === 0 ? <tr><td colSpan="7" className="p-8 text-center text-slate-500">Không có hóa đơn phù hợp.</td></tr> : paged.map(x => <tr key={x.id} className={`hover:bg-slate-50/70 ${x.trangThai === 7 ? 'bg-rose-50/40' : ''}`}><td className="px-4 py-3 font-mono font-semibold text-violet-700">{x.maHoaDon}</td><td className="px-4 py-3">{isOnline(x) ? <span className="rounded-full bg-sky-50 px-2 py-0.5 text-xs font-semibold text-sky-700">🌐 Online</span> : x.loaiHoaDon === 'GIAO_HANG' ? <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-700">🚚 Quầy · Giao</span> : <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">🏪 Tại quầy</span>}</td><td className="px-4 py-3">{x.tenKhachHang || 'Khách vãng lai'}{isOnline(x) && x.tenNguoiNhan && x.tenNguoiNhan !== x.tenKhachHang && <span className="block text-xs text-slate-500">Nhận: {x.tenNguoiNhan}</span>}</td><td className="px-4 py-3 text-slate-500">{dateText(x.ngayTao)}</td><td className="px-4 py-3 text-right font-semibold">{money(x.thanhTien)}</td><td className="px-4 py-3"><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${STATUS[trangThaiHienThi(x)]?.cls || 'bg-slate-100 text-slate-600'}`}>{STATUS[trangThaiHienThi(x)]?.label || 'Không rõ'}</span></td><td className="px-4 py-3"><button onClick={() => openDetail(x)} className="rounded-lg border border-violet-200 px-3 py-1.5 text-xs font-semibold text-violet-700 hover:bg-violet-50">Xem</button></td></tr>)}
             </tbody>
           </table>
         </div>
@@ -267,9 +271,9 @@ export default function InvoicePaymentTab({ onPrintBill }) {
         {error && <div className="mb-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
         {notice && <div className="mb-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{notice}</div>}
         <div className="flex flex-col gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-xs text-slate-500">Chi tiết hóa đơn</p><h2 className="text-xl font-bold text-slate-900">{selected.maHoaDon}</h2><p className="text-sm text-slate-500">{selected.tenKhachHang || 'Khách vãng lai'} · {dateText(selected.ngayTao)}</p></div><div className="flex flex-wrap gap-2"><button disabled={busy || khongDuocHuy(selected)} onClick={cancelInvoice} title={lyDoKhongHuy(selected)} className="rounded-xl border border-rose-200 px-4 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-40">Hủy hóa đơn</button>{onPrintBill && <button onClick={() => onPrintBill(selected.id)} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">🖨️ In lại bill</button>}<button onClick={closeDetail} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600">Đóng</button></div></div>
-        {isOnline(selected) && <div className="mt-4 grid gap-4 rounded-2xl border border-sky-100 bg-sky-50/50 p-4 text-sm md:grid-cols-2">
+        {isGiaoHang(selected) && <div className="mt-4 grid gap-4 rounded-2xl border border-sky-100 bg-sky-50/50 p-4 text-sm md:grid-cols-2">
           <div className="space-y-1">
-            <p className="text-xs font-bold uppercase tracking-wide text-sky-700">🌐 Đơn online · Giao hàng</p>
+            <p className="text-xs font-bold uppercase tracking-wide text-sky-700">{isOnline(selected) ? '🌐 Đơn online · Giao hàng' : '🚚 Bán tại quầy · Giao về nhà'}</p>
             <p><span className="text-slate-500">Người nhận:</span> <b>{selected.tenNguoiNhan || '—'}</b> · {selected.sdtNguoiNhan ? <a href={`tel:${selected.sdtNguoiNhan}`} className="font-semibold text-violet-700 hover:underline">{selected.sdtNguoiNhan}</a> : '—'}</p>
             <p><span className="text-slate-500">Địa chỉ:</span> {selected.diaChiGiao || '—'}</p>
             <p><span className="text-slate-500">Thanh toán:</span> {selected.phuongThucThanhToan || '—'}</p>
@@ -288,7 +292,7 @@ export default function InvoicePaymentTab({ onPrintBill }) {
                 <p className="text-xs text-slate-600">Mở app ngân hàng, tìm giao dịch <b>{money(selected.thanhTien)}</b> với nội dung <b className="font-mono">{selected.maHoaDon}</b>. Đúng thì bấm xác nhận → đơn sang <b>Chờ xác nhận</b>.</p>
               </div> : <p className="text-xs text-slate-600">💳 Đang chờ khách thanh toán qua <b>VNPay</b>. Hệ thống tự cập nhật khi VNPay báo kết quả; quá hạn sẽ tự hủy và hoàn kho.</p>
             ) : <p className="text-slate-500">{trangThaiHienThi(selected) === 5 ? 'Đơn đã hoàn thành.' : selected.trangThai === 6 ? 'Đơn đã hủy (đã hoàn kho).' : selected.trangThai === 4 ? 'Đơn giao thất bại — hàng đã hoàn về kho, không thao tác tiếp được.' : '—'}</p>}
-            {isOnline(selected) && selected.trangThai === 3 && Number(selected.conPhaiTra) > 0 && <p className="text-xs text-slate-600">💵 Bấm <b>Hoàn thành đơn</b> khi đã giao xong — hệ thống tự ghi nhận đã thu tiền (COD).</p>}
+            {isGiaoHang(selected) && selected.trangThai === 3 && Number(selected.conPhaiTra) > 0 && <p className="text-xs text-slate-600">💵 Bấm <b>Hoàn thành đơn</b> khi đã giao xong — hệ thống tự ghi nhận đã thu tiền (COD).</p>}
             {selected.trangThai === 7 && <p className="text-xs text-slate-500">Kiểm tra hàng & thông tin người nhận rồi xác nhận. Không xử lý được thì bấm <b>Hủy hóa đơn</b> (tự hoàn kho).</p>}
           </div>
         </div>}
@@ -326,13 +330,13 @@ export default function InvoicePaymentTab({ onPrintBill }) {
             </tbody>
           </table>
         </div>
-        <div className="mt-4 grid gap-2 border-t border-slate-100 pt-4 text-sm sm:ml-auto sm:max-w-sm"><div className="flex justify-between"><span className="text-slate-500">Tổng tiền</span><b>{money(selected.tongTien)}</b></div><div className="flex justify-between"><span className="text-slate-500">Giảm giá</span><b>- {money(selected.tienGiam)}</b></div>{isOnline(selected) && <div className="flex justify-between"><span className="text-slate-500">Phí vận chuyển</span><b>{money(selected.phiVanChuyen)}</b></div>}<div className="flex justify-between"><span className="text-slate-500">Đã thanh toán</span><b className="text-emerald-700">{money(selected.daThanhToan)}</b></div></div>
+        <div className="mt-4 grid gap-2 border-t border-slate-100 pt-4 text-sm sm:ml-auto sm:max-w-sm"><div className="flex justify-between"><span className="text-slate-500">Tổng tiền</span><b>{money(selected.tongTien)}</b></div><div className="flex justify-between"><span className="text-slate-500">Giảm giá</span><b>- {money(selected.tienGiam)}</b></div>{isGiaoHang(selected) && <div className="flex justify-between"><span className="text-slate-500">Phí vận chuyển</span><b>{money(selected.phiVanChuyen)}</b></div>}<div className="flex justify-between"><span className="text-slate-500">Đã thanh toán</span><b className="text-emerald-700">{money(selected.daThanhToan)}</b></div></div>
         <div className="mt-5 border-t border-slate-100 pt-4">
           <h3 className="mb-3 font-bold">Lịch sử trạng thái</h3>
-          <OrderTimeline lichSu={selected.lichSu} trangThai={selected.trangThai} online={isOnline(selected)} showActor />
+          <OrderTimeline lichSu={selected.lichSu} trangThai={selected.trangThai} online={isGiaoHang(selected)} showActor />
         </div>
         <div className="mt-5 border-t border-slate-100 pt-4"><h3 className="mb-2 font-bold">Lịch sử thanh toán</h3>{payments.length ? <div className="space-y-2">{payments.map(p => <div key={p.id} className="flex flex-wrap justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2 text-sm"><span>{p.tenHinhThuc} · {dateText(p.ngayThanhToan)} {p.maGiaoDich ? `· ${p.maGiaoDich}` : ''}</span><b>{money(p.soTien)}</b></div>)}</div> : <p className="text-sm text-slate-500">Chưa có giao dịch thanh toán.</p>}</div>
-        {selected.trangThai === 1 && !isOnline(selected) && <div className="mt-4 flex flex-wrap items-center gap-2 text-sm"><span className="text-slate-500">Cập nhật tiến độ:</span><select disabled={busy} onChange={e => changeStatus(e.target.value)} value={selected.trangThai} className="rounded-lg border border-slate-200 px-3 py-2"><option value="1">Đã thanh toán</option><option value="2">Đang chuẩn bị</option><option value="3">Đang giao</option><option value="5">Hoàn thành</option></select></div>}
+        {selected.trangThai === 1 && !isGiaoHang(selected) && <div className="mt-4 flex flex-wrap items-center gap-2 text-sm"><span className="text-slate-500">Cập nhật tiến độ:</span><select disabled={busy} onChange={e => changeStatus(e.target.value)} value={selected.trangThai} className="rounded-lg border border-slate-200 px-3 py-2"><option value="1">Đã thanh toán</option><option value="2">Đang chuẩn bị</option><option value="3">Đang giao</option><option value="5">Hoàn thành</option></select></div>}
       </div>
       </div>}
 

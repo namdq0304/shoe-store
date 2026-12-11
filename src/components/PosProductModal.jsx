@@ -13,7 +13,9 @@ const GIOI_TINH = { 0: 'Nam', 1: 'Nữ', 2: 'Unisex', 3: 'Trẻ em' };
  *   lookups   — { chatLieus, xuatXus } để hiện tên
  *   onPick(bt, sp) — thêm biến thể vào hóa đơn; onClose
  */
-export default function PosProductModal({ sp, loc = {}, lookups = {}, onPick, onClose }) {
+export default function PosProductModal({ sp, loc = {}, lookups = {}, giuCho = {}, onPick, onClose }) {
+  // Tồn hiển thị = tồn thật − số đang giữ trong các hóa đơn chờ (giả lập, xem BanHangTaiKho)
+  const ton = (v) => Math.max(0, (v.soLuong || 0) - (giuCho[v.id] || 0));
   const [variants, setVariants] = useState([]);
   const [detail, setDetail] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -33,7 +35,7 @@ export default function PosProductModal({ sp, loc = {}, lookups = {}, onPick, on
       setDetail(d);
       // Màu chọn sẵn: màu đang lọc → màu đầu tiên còn hàng → màu đầu tiên
       const coMau = (id) => list.some((v) => String(v.mauSacId) === String(id));
-      const firstCon = list.find((v) => v.soLuong > 0 && Number(v.giaBan));
+      const firstCon = list.find((v) => ton(v) > 0 && Number(v.giaBan));
       setMau(loc.mauSacId && coMau(loc.mauSacId) ? Number(loc.mauSacId) : (firstCon || list[0])?.mauSacId ?? null);
     }).finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
@@ -51,15 +53,16 @@ export default function PosProductModal({ sp, loc = {}, lookups = {}, onPick, on
     const m = new Map();
     variants.forEach((v) => {
       if (!m.has(v.mauSacId)) m.set(v.mauSacId, { id: v.mauSacId, ten: v.tenMau, hex: v.maHex, ton: 0 });
-      m.get(v.mauSacId).ton += Math.max(0, v.soLuong || 0);
+      m.get(v.mauSacId).ton += ton(v);
     });
     return [...m.values()];
-  }, [variants]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [variants, giuCho]);
   const sizeList = useMemo(() => variants
     .filter((v) => v.mauSacId === mau)
     .sort((a, b) => parseFloat(a.tenKichThuoc) - parseFloat(b.tenKichThuoc)), [variants, mau]);
 
-  const tongTon = variants.reduce((s, v) => s + Math.max(0, v.soLuong || 0), 0);
+  const tongTon = variants.reduce((s, v) => s + ton(v), 0);
   const giaMin = sp.giaBan, giaMax = sp.giaMax;
   const giaText = !Number(giaMin) ? 'Chưa có giá'
     : Number(giaMax) && Number(giaMax) !== Number(giaMin) ? `${Number(giaMin).toLocaleString('vi-VN')} – ${fmtMoney(giaMax)}` : fmtMoney(giaMin);
@@ -143,18 +146,20 @@ export default function PosProductModal({ sp, loc = {}, lookups = {}, onPick, on
                   <p className="font-bold text-slate-700 mb-2">Size — bấm để thêm vào hóa đơn</p>
                   <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
                     {sizeList.map((bt) => {
-                      const khongBan = bt.soLuong <= 0 || !Number(bt.giaBan);
+                      const conLai = ton(bt);
+                      const dangGiu = giuCho[bt.id] || 0;
+                      const khongBan = conLai <= 0 || !Number(bt.giaBan);
                       const khopLoc = loc.kichThuocId && String(bt.kichThuocId) === String(loc.kichThuocId);
                       return (
                         <button key={bt.id} type="button" disabled={khongBan} onClick={() => pick(bt)}
-                          title={khongBan ? (bt.soLuong <= 0 ? 'Hết hàng' : 'Chưa có giá') : `Thêm ${bt.tenMau} – size ${bt.tenKichThuoc}`}
+                          title={khongBan ? (conLai <= 0 ? (dangGiu > 0 ? `Hết — ${dangGiu} đôi đang nằm trong hóa đơn chờ` : 'Hết hàng') : 'Chưa có giá') : `Thêm ${bt.tenMau} – size ${bt.tenKichThuoc}`}
                           className={`relative p-2 rounded-xl border text-center transition ${
                             khongBan ? 'border-slate-200 bg-slate-50 text-slate-300 cursor-not-allowed'
                               : daThem === bt.id ? 'border-lime-500 bg-lime-100'
                                 : `border-slate-200 bg-white hover:border-lime-500 hover:bg-lime-50 ${khopLoc ? 'ring-2 ring-amber-300' : ''}`
                           }`}>
                           <div className="text-sm font-black">{bt.tenKichThuoc}</div>
-                          <div className={`text-[10px] ${bt.soLuong <= 0 ? 'text-red-500' : 'text-slate-500'}`}>{bt.soLuong <= 0 ? 'Hết' : `Tồn ${bt.soLuong}`}</div>
+                          <div className={`text-[10px] ${conLai <= 0 ? 'text-red-500' : dangGiu > 0 ? 'text-amber-600' : 'text-slate-500'}`}>{conLai <= 0 ? 'Hết' : `Tồn ${conLai}`}</div>
                           <div className="text-[10px] font-bold text-lime-700">{Number(bt.giaBan) ? fmtMoney(bt.giaBan) : '—'}</div>
                           {bt.giaGoc && Number(bt.giaGoc) > Number(bt.giaBan) && <div className="text-[9px] text-slate-400 line-through">{fmtMoney(bt.giaGoc)}</div>}
                           {daThem === bt.id && <span className="absolute -top-2 -right-2 px-1.5 rounded-full bg-lime-600 text-white text-[10px] font-black">+1</span>}

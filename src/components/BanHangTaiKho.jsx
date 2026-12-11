@@ -1,10 +1,11 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import axiosClient from '../api/axiosClient';
 import BillK80Modal from './BillK80Modal.jsx';
 import Pagination from './Pagination.jsx';
 import PosCustomerPicker from './PosCustomerPicker.jsx';
 import MoneyInput from './MoneyInput';
 import PosProductModal from './PosProductModal';
+import AddressFields, { validateAddress } from './customer/components/customer/AddressForm.jsx';
 
 // Địa chỉ backend để hiển thị ảnh (urlAnh dạng "/api/hinh-anh/file/xxx.jpg")
 const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080';
@@ -15,7 +16,14 @@ const fmtMoney = (v) => Number(v ?? 0).toLocaleString('vi-VN') + '₫';
 const STORAGE_KEY = 'vibeflow_pos_bills';
 // vnpay: { hoaDonId, maHoaDon, thanhTien, paymentUrl } khi đang chờ khách thanh toán VNPay
 // khachHang: { id, hoTen, sdt, maKhachHang } | null (null = khách lẻ)
-const emptyBill = () => ({ items: [], khachHang: null, maKhuyenMai: '', phuongThuc: 'TIEN_MAT', tienKhachDua: '', maGiaoDich: '', qr: null, vnpay: null });
+// giaoHang: null = khách nhận tại quầy; object = giao về nhà (xem emptyGiaoHang)
+const emptyBill = () => ({ items: [], khachHang: null, maKhuyenMai: '', phuongThuc: 'TIEN_MAT', tienKhachDua: '', maGiaoDich: '', qr: null, vnpay: null, giaoHang: null });
+// Đơn tại quầy giao về nhà. Khóa địa chỉ trùng với AddressFields (form địa chỉ dùng chung với trang khách).
+// phiNhap: '' = dùng phí hệ thống tính; số = nhân viên nhập tay (vd 0 = miễn phí ship). thuHo: true = COD.
+const emptyGiaoHang = (kh) => ({
+  nguoiNhan: kh?.hoTen || '', sdt: kh?.sdt || '', tinhThanh: '', quanHuyen: '', phuongXa: '', diaChiChiTiet: '',
+  ghiChu: '', phiNhap: '', thuHo: true,
+});
 // Số hóa đơn chờ tối đa được mở cùng lúc
 const MAX_BILLS = 10;
 // bills: { [số hóa đơn]: bill } — số hóa đơn là số nguyên dương, dùng làm nhãn "Hóa Đơn n"
@@ -192,7 +200,35 @@ export default function BanHangTaiKho({ session }) {
 
   const tienGiam = kmChon && kmChon.duDieuKien
     ? Math.min(Number(kmChon.tienGiam || 0), billSubtotal) : 0;
-  const billTotal = Math.max(0, billSubtotal - tienGiam);
+
+  // ── Giao về nhà: ước tính phí ship (server tính lại khi tạo đơn) ─────────
+  const gh = cur.giaoHang;
+  const thuHo = !!gh?.thuHo;
+  const soDoi = cur.items.reduce((s, x) => s + x.qty, 0);
+  const [phiInfo, setPhiInfo] = useState(null);   // { phiVanChuyen, moTa, thoiGianDuKien, mienPhi } | null
+  const [phiLoading, setPhiLoading] = useState(false);
+  const phiKey = gh && gh.tinhThanh.trim() ? `${gh.tinhThanh}|${gh.phuongXa}|${billSubtotal}|${soDoi}` : '';
+  const debouncedPhiKey = useDebounced(phiKey, 400);
+  useEffect(() => {
+    if (!debouncedPhiKey) { setPhiInfo(null); return undefined; }
+    const [tinhThanh, phuongXa, tienHang, sd] = debouncedPhiKey.split('|');
+    let alive = true;
+    setPhiLoading(true);
+    axiosClient.get('/ban-hang/phi-van-chuyen', { params: { tinhThanh, phuongXa, tienHang, soDoi: Math.max(1, Number(sd)) } })
+      .then((r) => { if (alive) setPhiInfo(r); })
+      .catch(() => { if (alive) setPhiInfo(null); })
+      .finally(() => { if (alive) setPhiLoading(false); });
+    return () => { alive = false; };
+  }, [debouncedPhiKey]);
+  const phiTuDong = phiKey && phiKey === debouncedPhiKey && phiInfo ? Number(phiInfo.phiVanChuyen || 0) : null;
+  const phiShip = !gh ? 0 : gh.phiNhap !== '' ? Number(gh.phiNhap) || 0 : (phiTuDong ?? 0);
+  const patchGiaoHang = (patch) => patchBill((b) => ({ ...b, giaoHang: b.giaoHang ? { ...b.giaoHang, ...patch } : b.giaoHang, qr: null }));
+  const batTatGiaoHang = (on) => patchBill((b) => ({
+    ...b, qr: null,
+    giaoHang: on ? (b.giaoHang || emptyGiaoHang(b.khachHang)) : null,
+  }));
+
+  const billTotal = Math.max(0, billSubtotal - tienGiam) + phiShip;
   const tienThoi = cur.phuongThuc === 'TIEN_MAT' && cur.tienKhachDua !== '' && Number(cur.tienKhachDua) >= billTotal
     ? Number(cur.tienKhachDua) - billTotal : null;
   const qrHopLe = cur.qr && Number(cur.qr.soTien) === Math.round(billTotal);
@@ -201,14 +237,43 @@ export default function BanHangTaiKho({ session }) {
   // Mở hộp thông tin sản phẩm + chọn biến thể (PosProductModal tự tải biến thể, ảnh, chi tiết)
   const openBienThe = (sp) => setBienTheModal(sp);
 
+  // ── Giữ chỗ tồn kho giả lập ─────────────────────────────────────────────
+  // Hóa đơn chờ chỉ nằm ở trình duyệt (chưa trừ kho thật) → cộng số lượng đã chọn ở MỌI hóa đơn chờ
+  // rồi trừ vào tồn hiển thị, để Hóa đơn 2, 3... thấy đúng số còn lại và không bán vượt tồn.
+  // Hóa đơn đang chờ VNPay đã được backend trừ kho thật → không tính lại.
+  const giuCho = useMemo(() => {
+    const bienThe = {}, sanPham = {};
+    Object.values(bills).forEach((b) => {
+      if (b.vnpay) return;
+      b.items.forEach((it) => {
+        bienThe[it.chiTietId] = (bienThe[it.chiTietId] || 0) + it.qty;
+        if (it.sanPhamId != null) sanPham[it.sanPhamId] = (sanPham[it.sanPhamId] || 0) + it.qty;
+      });
+    });
+    return { bienThe, sanPham };
+  }, [bills]);
+  /** Số lượng biến thể đang được giữ ở các hóa đơn chờ KHÁC hóa đơn đang mở. */
+  const giuOBillKhac = (chiTietId) =>
+    (giuCho.bienThe[chiTietId] || 0) - (cur.vnpay ? 0 : (cur.items.find((x) => x.chiTietId === chiTietId)?.qty || 0));
+  /** Tối đa có thể bán trong hóa đơn đang mở = tồn thật − phần hóa đơn khác đang giữ. */
+  const toiDaChoBill = (chiTietId, tonKho) => Math.max(0, Number(tonKho || 0) - giuOBillKhac(chiTietId));
+  const baoVuotTon = (chiTietId, tonKho) => {
+    const khac = giuOBillKhac(chiTietId);
+    alert(khac > 0
+      ? `Vượt quá tồn kho! Tồn ${tonKho}, các hóa đơn chờ khác đang giữ ${khac} → hóa đơn này tối đa ${Math.max(0, tonKho - khac)}.`
+      : 'Vượt quá tồn kho!');
+  };
+
   const addToBill = (bt, sp = bienTheModal) => {
     if (cur.vnpay) { alert('Hóa đơn đang chờ thanh toán VNPay — hãy hủy giao dịch hoặc dùng Hóa đơn khác!'); return; }
     if (bt.soLuong <= 0) { alert('Biến thể này đã hết hàng!'); return; }
     if (!Number(bt.giaBan)) { alert('Biến thể này chưa có giá bán!'); return; }
+    const toiDa = toiDaChoBill(bt.id, bt.soLuong);
     patchBill((b) => {
       const idx = b.items.findIndex((x) => x.chiTietId === bt.id);
+      const dangCo = idx >= 0 ? b.items[idx].qty : 0;
+      if (dangCo + 1 > toiDa) { baoVuotTon(bt.id, bt.soLuong); return b; }
       if (idx >= 0) {
-        if (b.items[idx].qty + 1 > bt.soLuong) { alert('Vượt quá tồn kho!'); return b; }
         const items = b.items.map((x, i) => (i === idx ? { ...x, qty: x.qty + 1, tonKho: bt.soLuong } : x));
         return { ...b, items };
       }
@@ -217,6 +282,7 @@ export default function BanHangTaiKho({ session }) {
         items: [...b.items, {
           chiTietId: bt.id,
           maChiTiet: bt.maChiTiet,
+          sanPhamId: sp?.id ?? null,
           maSanPham: sp?.maSanPham || '',
           tenSanPham: sp?.tenSanPham || '',
           tenMau: bt.tenMau,
@@ -236,7 +302,7 @@ export default function BanHangTaiKho({ session }) {
       const item = b.items[idx];
       const newQty = item.qty + delta;
       if (newQty <= 0) return { ...b, items: b.items.filter((_, i) => i !== idx) };
-      if (newQty > item.tonKho) { alert('Vượt quá tồn kho!'); return b; }
+      if (delta > 0 && newQty > toiDaChoBill(item.chiTietId, item.tonKho)) { baoVuotTon(item.chiTietId, item.tonKho); return b; }
       return { ...b, items: b.items.map((x, i) => (i === idx ? { ...x, qty: newQty } : x)) };
     });
   };
@@ -271,8 +337,10 @@ export default function BanHangTaiKho({ session }) {
         items: cur.items.map((x) => ({ chiTietId: x.chiTietId, soLuong: x.qty })),
         maKhuyenMai: cur.maKhuyenMai || null,
         khachHangId: cur.khachHang?.id ?? null,
+        giaoHang: giaoHangPayload(),
       });
       patchBill({ vnpay: res });
+      setReloadKey((k) => k + 1); // backend đã trừ kho thật → tải lại tồn
       if (w) w.location.href = res.paymentUrl; else moCuaSoVnPay(res.paymentUrl);
     } catch (err) {
       if (w) w.close();
@@ -330,6 +398,12 @@ export default function BanHangTaiKho({ session }) {
   const handlePosCheckout = () => {
     if (dangXuLy || cur.vnpay || confirmOpen) return;
     if (cur.items.length === 0) { alert('Hóa đơn trống!'); return; }
+    if (gh) {
+      const loi = Object.values(validateAddress(gh));
+      if (loi.length) { alert(`Thông tin giao hàng: ${loi[0]}`); return; }
+      if (gh.phiNhap === '' && phiTuDong == null) { alert(phiLoading ? 'Đang tính phí vận chuyển, vui lòng đợi giây lát!' : 'Chưa tính được phí vận chuyển — kiểm tra lại địa chỉ hoặc nhập phí tay.'); return; }
+    }
+    if (thuHo) { setConfirmOpen(true); return; } // COD: shipper thu khi giao, không kiểm tiền tại quầy
     if (cur.phuongThuc === 'TIEN_MAT' && (cur.tienKhachDua === '' || Number(cur.tienKhachDua) < billTotal)) {
       alert('Khách đưa chưa đủ tiền!'); return;
     }
@@ -340,18 +414,28 @@ export default function BanHangTaiKho({ session }) {
     setConfirmOpen(true);
   };
 
+  /** Phần giao hàng gửi lên server (null = nhận tại quầy). */
+  const giaoHangPayload = () => (gh ? {
+    tenNguoiNhan: gh.nguoiNhan.trim(), sdtNguoiNhan: gh.sdt.trim(),
+    tinhThanh: gh.tinhThanh.trim(), phuongXa: gh.phuongXa.trim(), diaChiChiTiet: gh.diaChiChiTiet.trim(),
+    ghiChu: gh.ghiChu.trim() || null,
+    phiVanChuyen: gh.phiNhap !== '' ? Number(gh.phiNhap) || 0 : null,
+    thuHo: !!gh.thuHo,
+  } : null);
+
   const xacNhanTaoHoaDon = async () => {
     setConfirmOpen(false);
-    if (cur.phuongThuc === 'VNPAY') { await taoGiaoDichVnPay(); return; }
+    if (cur.phuongThuc === 'VNPAY' && !thuHo) { await taoGiaoDichVnPay(); return; }
     setDangXuLy(true);
     try {
       const res = await axiosClient.post('/ban-hang/thanh-toan', {
         items: cur.items.map((x) => ({ chiTietId: x.chiTietId, soLuong: x.qty })),
-        phuongThuc: cur.phuongThuc,
+        phuongThuc: thuHo ? 'TIEN_MAT' : cur.phuongThuc,
         maKhuyenMai: cur.maKhuyenMai || null,
-        tienKhachDua: cur.phuongThuc === 'TIEN_MAT' ? Number(cur.tienKhachDua) : null,
-        maGiaoDich: cur.phuongThuc === 'CHUYEN_KHOAN' ? cur.maGiaoDich.trim() : null,
+        tienKhachDua: !thuHo && cur.phuongThuc === 'TIEN_MAT' ? Number(cur.tienKhachDua) : null,
+        maGiaoDich: !thuHo && cur.phuongThuc === 'CHUYEN_KHOAN' ? cur.maGiaoDich.trim() : null,
         khachHangId: cur.khachHang?.id ?? null,
+        giaoHang: giaoHangPayload(),
       });
       setBill(res); // axiosClient đã unwrap response.data
       patchBill(emptyBill());
@@ -507,7 +591,10 @@ export default function BanHangTaiKho({ session }) {
                     <span className="font-black text-xs text-lime-700">
                       {fmtMoney(p.giaBan)}{Number(p.giaMax) > Number(p.giaBan) ? '+' : ''}
                     </span>
-                    <span className="text-[10px] text-slate-500 shrink-0">Tồn: {p.tongTonKho ?? 0}</span>
+                    <span className={`text-[10px] shrink-0 ${giuCho.sanPham[p.id] ? 'text-amber-600 font-bold' : 'text-slate-500'}`}
+                      title={giuCho.sanPham[p.id] ? `Tồn kho ${p.tongTonKho ?? 0}, đang giữ trong hóa đơn chờ ${giuCho.sanPham[p.id]}` : undefined}>
+                      Tồn: {Math.max(0, (p.tongTonKho ?? 0) - (giuCho.sanPham[p.id] || 0))}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -585,7 +672,11 @@ export default function BanHangTaiKho({ session }) {
                       <button onClick={() => handleUpdatePosQty(idx, -1)} className="w-5 h-5 bg-white rounded text-slate-900">-</button>
                       <span className="font-bold">{item.qty}</span>
                       <button onClick={() => handleUpdatePosQty(idx, 1)} className="w-5 h-5 bg-white rounded text-slate-900">+</button>
-                      <span className="text-[10px] text-slate-400">/ tồn {item.tonKho}</span>
+                      <span className="text-[10px] text-slate-400"
+                        title="Số tối đa bán được trong hóa đơn này (tồn kho trừ phần các hóa đơn chờ khác đang giữ)">
+                        / tối đa {toiDaChoBill(item.chiTietId, item.tonKho)}
+                        {giuOBillKhac(item.chiTietId) > 0 && <span className="text-amber-600"> · HĐ khác giữ {giuOBillKhac(item.chiTietId)}</span>}
+                      </span>
                     </div>
                   </div>
                 ))
@@ -596,7 +687,61 @@ export default function BanHangTaiKho({ session }) {
             {/* ── Khách hàng: tìm theo SĐT / tên, thêm nhanh khách mới; để trống = khách lẻ ── */}
             <div className="mb-3">
               <label className="block text-xs text-slate-700 font-bold mb-1.5">Khách hàng:</label>
-              <PosCustomerPicker value={cur.khachHang} onChange={(k) => patchBill({ khachHang: k })} disabled={!!cur.vnpay} />
+              <PosCustomerPicker value={cur.khachHang} disabled={!!cur.vnpay}
+                onChange={(k) => patchBill((b) => ({
+                  ...b, khachHang: k,
+                  giaoHang: b.giaoHang && k && !b.giaoHang.nguoiNhan && !b.giaoHang.sdt
+                    ? { ...b.giaoHang, nguoiNhan: k.hoTen || '', sdt: k.sdt || '' } : b.giaoHang,
+                }))} />
+            </div>
+
+            {/* ── Giao về nhà ── */}
+            <div className="mb-3">
+              <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer select-none">
+                <input type="checkbox" checked={!!gh} disabled={!!cur.vnpay} onChange={(e) => batTatGiaoHang(e.target.checked)} className="w-4 h-4 accent-lime-600" />
+                🚚 Giao hàng về nhà
+              </label>
+              {gh && (
+                <div className="mt-2 space-y-3 rounded-xl border border-sky-200 bg-sky-50/50 p-3 text-xs">
+                  <AddressFields value={gh} onChange={(v) => patchGiaoHang(v)} showDefault={false} idPrefix={`pos-gh-${activeId}`} />
+                  <div>
+                    <label className="block text-slate-600 font-bold mb-1">Ghi chú giao hàng</label>
+                    <input value={gh.ghiChu} onChange={(e) => patchGiaoHang({ ghiChu: e.target.value })} maxLength={255} disabled={!!cur.vnpay}
+                      placeholder="VD: giao giờ hành chính, gọi trước khi giao" className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs" />
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-slate-600">Phí vận chuyển</span>
+                    <span className="text-right">
+                      {phiLoading ? <span className="text-slate-400">Đang tính...</span>
+                        : phiTuDong != null ? <span className="text-slate-700">Hệ thống: <b>{phiTuDong ? fmtMoney(phiTuDong) : 'Miễn phí'}</b>{phiInfo?.moTa ? <span className="text-slate-400"> · {phiInfo.moTa} · {phiInfo.thoiGianDuKien}</span> : null}</span>
+                        : <span className="text-slate-400">{gh.tinhThanh ? 'Chưa tính được' : 'Chọn tỉnh để tính'}</span>}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="flex items-center gap-1.5 text-slate-600 cursor-pointer select-none">
+                      <input type="checkbox" checked={gh.phiNhap !== ''} disabled={!!cur.vnpay}
+                        onChange={(e) => patchGiaoHang({ phiNhap: e.target.checked ? String(phiTuDong ?? 0) : '' })} className="w-3.5 h-3.5 accent-lime-600" />
+                      Nhập phí tay (vd miễn phí ship)
+                    </label>
+                    {gh.phiNhap !== '' && (
+                      <MoneyInput value={gh.phiNhap} onChange={(e) => patchGiaoHang({ phiNhap: e.target.value })} disabled={!!cur.vnpay}
+                        className="w-28 bg-white border border-slate-200 rounded px-2 py-0.5 text-right text-xs" />
+                    )}
+                  </div>
+                  <div>
+                    <p className="font-bold text-slate-600 mb-1">Thu tiền</p>
+                    <div className="grid grid-cols-2 gap-2">
+                      {[{ v: true, label: '📦 Thu hộ khi giao (COD)' }, { v: false, label: '💵 Khách trả tại quầy' }].map((o) => (
+                        <button key={String(o.v)} type="button" disabled={!!cur.vnpay} onClick={() => patchGiaoHang({ thuHo: o.v })}
+                          className={`py-2 rounded-xl text-[11px] font-bold border transition ${gh.thuHo === o.v ? 'bg-sky-600 text-white border-sky-600' : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'}`}>
+                          {o.label}
+                        </button>
+                      ))}
+                    </div>
+                    {thuHo && <p className="mt-1 text-[11px] text-sky-700">Shipper thu <b>{fmtMoney(billTotal)}</b> khi giao. Hệ thống ghi nhận tiền khi đơn được chuyển sang Hoàn thành.</p>}
+                  </div>
+                </div>
+              )}
             </div>
             <div className="text-xs space-y-1.5">
               <div className="flex justify-between text-slate-500">
@@ -628,7 +773,15 @@ export default function BanHangTaiKho({ session }) {
                 </div>
               </div>
 
-              {/* ── Phương thức thanh toán ── */}
+              {gh && (
+                <div className="flex justify-between text-slate-500">
+                  <span>Phí vận chuyển:</span>
+                  <span>{phiShip ? fmtMoney(phiShip) : '0₫'}</span>
+                </div>
+              )}
+
+              {/* ── Phương thức thanh toán (COD: shipper thu khi giao → ẩn) ── */}
+              {!thuHo && (<>
               <div className="pt-2">
                 <label className="block text-slate-700 font-bold mb-1.5">Phương thức thanh toán:</label>
                 <div className="grid grid-cols-3 gap-2">
@@ -738,6 +891,7 @@ export default function BanHangTaiKho({ session }) {
                   <p className="text-[10px] text-slate-400">Kiểm tra app ngân hàng đã nhận đúng số tiền & nội dung rồi mới bấm thanh toán.</p>
                 </div>
               )}
+              </>)}
 
             </div>
           </div>
@@ -746,7 +900,7 @@ export default function BanHangTaiKho({ session }) {
           {/* Đáy cột: tổng tiền + nút thanh toán — luôn hiển thị, không phải cuộn */}
           <div className="shrink-0 border-t border-slate-200 bg-white px-5 py-4 space-y-3">
             <div className="flex justify-between text-base font-black text-slate-900">
-              <span>Khách Cần Trả:</span>
+              <span>{thuHo ? 'Thu hộ khi giao:' : 'Khách Cần Trả:'}</span>
               <span className="text-lime-700">{fmtMoney(billTotal)}</span>
             </div>
             <button
@@ -754,7 +908,10 @@ export default function BanHangTaiKho({ session }) {
               disabled={dangXuLy || cur.items.length === 0 || !!cur.vnpay}
               className="w-full py-3.5 bg-[#c6f500] hover:bg-[#b0dc00] disabled:opacity-50 text-black font-black uppercase text-xs rounded-xl shadow-lg transition"
             >
-              {dangXuLy ? 'Đang xử lý...' : cur.vnpay ? 'Đang chờ VNPay...' : cur.phuongThuc === 'VNPAY' ? '[F9] Thanh toán qua VNPay' : '[F9] Thanh Toán & In Bill K80'}
+              {dangXuLy ? 'Đang xử lý...' : cur.vnpay ? 'Đang chờ VNPay...'
+                : thuHo ? '[F9] Tạo đơn giao hàng (COD)'
+                : cur.phuongThuc === 'VNPAY' ? '[F9] Thanh toán qua VNPay'
+                : gh ? '[F9] Thanh toán & tạo đơn giao' : '[F9] Thanh Toán & In Bill K80'}
             </button>
           </div>
         </div>
@@ -766,6 +923,7 @@ export default function BanHangTaiKho({ session }) {
           sp={bienTheModal}
           loc={{ kichThuocId, mauSacId }}
           lookups={{ chatLieus, xuatXus }}
+          giuCho={giuCho.bienThe}
           onPick={(bt, sp) => addToBill(bt, sp)}
           onClose={() => setBienTheModal(null)}
         />
@@ -782,6 +940,7 @@ export default function BanHangTaiKho({ session }) {
           tienGiam={tienGiam}
           total={billTotal}
           tienThoi={tienThoi}
+          phiShip={phiShip}
           onCancel={() => setConfirmOpen(false)}
           onConfirm={xacNhanTaoHoaDon}
         />
@@ -793,7 +952,7 @@ export default function BanHangTaiKho({ session }) {
 const TEN_PHUONG_THUC = { TIEN_MAT: '💵 Tiền mặt', CHUYEN_KHOAN: '🏦 Chuyển khoản', VNPAY: '💳 VNPay' };
 
 /** Modal xác nhận trước khi tạo hóa đơn tại quầy. Enter = xác nhận, Esc = quay lại. */
-function ConfirmTaoHoaDon({ soHoaDon, bill, subtotal, tienGiam, total, tienThoi, onCancel, onConfirm }) {
+function ConfirmTaoHoaDon({ soHoaDon, bill, subtotal, tienGiam, total, tienThoi, phiShip = 0, onCancel, onConfirm }) {
   useEffect(() => {
     const onKey = (e) => {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onCancel(); }
@@ -804,7 +963,9 @@ function ConfirmTaoHoaDon({ soHoaDon, bill, subtotal, tienGiam, total, tienThoi,
   }, [onCancel, onConfirm]);
 
   const soLuong = bill.items.reduce((s, x) => s + x.qty, 0);
-  const vnpay = bill.phuongThuc === 'VNPAY';
+  const gh = bill.giaoHang;
+  const cod = !!gh?.thuHo;
+  const vnpay = bill.phuongThuc === 'VNPAY' && !cod;
   const row = 'flex justify-between gap-3';
 
   return (
@@ -845,20 +1006,30 @@ function ConfirmTaoHoaDon({ soHoaDon, bill, subtotal, tienGiam, total, tienThoi,
               <span className="text-emerald-600">-{fmtMoney(tienGiam)}</span>
             </div>
           )}
-          <div className={row}><span className="text-slate-500">Thanh toán</span><b>{TEN_PHUONG_THUC[bill.phuongThuc] || bill.phuongThuc}</b></div>
-          {bill.phuongThuc === 'TIEN_MAT' && (
+          {gh && (
+            <>
+              <div className={row}><span className="text-slate-500">Giao tới</span>
+                <span className="text-right"><b>{gh.nguoiNhan} · {gh.sdt}</b><br />{[gh.diaChiChiTiet, gh.phuongXa, gh.tinhThanh].filter(Boolean).join(', ')}</span>
+              </div>
+              <div className={row}><span className="text-slate-500">Phí vận chuyển</span><span>{phiShip ? fmtMoney(phiShip) : 'Miễn phí'}</span></div>
+            </>
+          )}
+          <div className={row}><span className="text-slate-500">Thanh toán</span><b>{cod ? '📦 Thu hộ khi giao (COD)' : TEN_PHUONG_THUC[bill.phuongThuc] || bill.phuongThuc}</b></div>
+          {!cod && bill.phuongThuc === 'TIEN_MAT' && (
             <>
               <div className={row}><span className="text-slate-500">Khách đưa</span><span>{fmtMoney(bill.tienKhachDua)}</span></div>
               {tienThoi != null && <div className={row}><span className="text-slate-500">Tiền thối</span><b className="text-amber-600">{fmtMoney(tienThoi)}</b></div>}
             </>
           )}
-          {bill.phuongThuc === 'CHUYEN_KHOAN' && (
+          {!cod && bill.phuongThuc === 'CHUYEN_KHOAN' && (
             <div className={row}><span className="text-slate-500">Mã giao dịch</span><span className="font-mono">{bill.maGiaoDich}</span></div>
           )}
           <div className={`${row} border-t border-slate-200 pt-2 text-sm`}><b>Tổng cộng</b><b className="text-lime-700">{fmtMoney(total)}</b></div>
         </div>
 
-        {bill.phuongThuc === 'CHUYEN_KHOAN' && (
+        {cod && <p className="mt-2 rounded-lg bg-sky-50 px-3 py-2 text-sky-800">Đơn chuyển sang <b>Đang chuẩn bị</b>. Shipper thu <b>{fmtMoney(total)}</b> khi giao; theo dõi ở Quản lý hóa đơn.</p>}
+        {!cod && gh && <p className="mt-2 rounded-lg bg-sky-50 px-3 py-2 text-sky-800">Khách trả đủ tại quầy. Đơn chuyển sang <b>Đang chuẩn bị</b> để giao.</p>}
+        {!cod && bill.phuongThuc === 'CHUYEN_KHOAN' && (
           <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-amber-800">Kiểm tra đã nhận đủ <b>{fmtMoney(total)}</b> chuyển khoản trước khi xác nhận.</p>
         )}
         {vnpay && <p className="mt-2 rounded-lg bg-sky-50 px-3 py-2 text-sky-800">Sau khi xác nhận, cổng VNPay sẽ mở để khách thanh toán.</p>}
@@ -866,7 +1037,7 @@ function ConfirmTaoHoaDon({ soHoaDon, bill, subtotal, tienGiam, total, tienThoi,
         <div className="mt-4 flex gap-2">
           <button type="button" onClick={onCancel} className="flex-1 rounded-xl border border-slate-200 py-2.5 font-bold text-slate-600 hover:bg-slate-50">Quay lại (Esc)</button>
           <button type="button" autoFocus onClick={onConfirm} className="flex-1 rounded-xl bg-lime-600 py-2.5 font-bold text-white hover:bg-lime-700">
-            {vnpay ? 'Xác nhận & mở VNPay' : 'Xác nhận tạo hóa đơn'} (Enter)
+            {vnpay ? 'Xác nhận & mở VNPay' : gh ? 'Xác nhận tạo đơn giao' : 'Xác nhận tạo hóa đơn'} (Enter)
           </button>
         </div>
       </div>

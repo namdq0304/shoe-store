@@ -85,7 +85,7 @@ export function StagedImages({ images, setImages, mainId, setMainId }) {
 
 /* ════════════════ Biến thể chờ lưu ════════════════ */
 /**
- * Mỗi phần tử: { key, mauSacId, tenMau, maHex, giaNhap, giaBan,
+ * Mỗi phần tử: { key, mauSacId, tenMau, maHex, giaBan,
  *               items: [{ kichThuocId, tenKichThuoc, soLuong }] }
  * (một màu + nhiều size, khớp với chiTietSanPhamApi.createBulk)
  */
@@ -127,13 +127,12 @@ export function StagedVariants({ variants, setVariants, defaultGiaBan }) {
                         <th className="px-3 py-2">Màu</th>
                         <th className="px-3 py-2">Size × SL</th>
                         <th className="px-3 py-2 text-right">Giá bán</th>
-                        <th className="px-3 py-2 text-right">Giá nhập</th>
                         <th className="px-3 py-2 text-center">Xóa</th>
                     </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200">
                     {variants.length === 0 && (
-                        <tr><td colSpan={5} className="px-3 py-4 text-center text-slate-500">Chưa có biến thể nào (có thể thêm sau).</td></tr>
+                        <tr><td colSpan={4} className="px-3 py-4 text-center text-slate-500">Chưa có biến thể nào (có thể thêm sau).</td></tr>
                     )}
                     {variants.map((v) => (
                         <tr key={v.key}>
@@ -152,7 +151,6 @@ export function StagedVariants({ variants, setVariants, defaultGiaBan }) {
                                 </div>
                             </td>
                             <td className="px-3 py-2 text-right text-slate-700">{v.giaBan != null ? fmt(v.giaBan) : <span className="text-slate-400">—</span>}</td>
-                            <td className="px-3 py-2 text-right text-slate-700">{fmt(v.giaNhap)}</td>
                             <td className="px-3 py-2 text-center">
                                 <button type="button" onClick={() => setVariants(variants.filter((x) => x.key !== v.key))}
                                         className="px-2.5 py-1 bg-slate-50 hover:bg-red-500/10 border border-slate-300 text-slate-500 hover:text-red-600 text-[10px] font-bold rounded-lg">🗑️</button>

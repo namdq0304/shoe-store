@@ -2,6 +2,7 @@ import React from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../store';
 import { Icon } from './ui';
+import useAdminFont from './useAdminFont';
 
 /**
  * Khung chung khu quản trị: header + sidebar + <Outlet/> cho route con /admin/<slug>.
@@ -25,6 +26,7 @@ export const ADMIN_NAV = [
 ];
 
 export default function AdminLayout() {
+  useAdminFont();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const session = useAuthStore((s) => s.session);

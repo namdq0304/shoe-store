@@ -24,7 +24,7 @@ const PRESETS = [
  *   defaultGiaBan — giá bán gợi ý (giá mặc định sản phẩm)
  *   submitLabel(n)— nhãn nút lưu theo số biến thể
  *   saving        — đang lưu
- *   onSubmit(groups) — groups: [{ mauSacId, tenMau, maHex, giaNhap, giaBan, items:[{kichThuocId, tenKichThuoc, soLuong}] }]
+ *   onSubmit(groups) — groups: [{ mauSacId, tenMau, maHex, giaBan, items:[{kichThuocId, tenKichThuoc, soLuong}] }]
  *   onCancel
  */
 export default function VariantMatrixBuilder({
@@ -35,8 +35,8 @@ export default function VariantMatrixBuilder({
   const [sizes, setSizes] = useState([]);
   const [selColors, setSelColors] = useState([]);   // [mauSacId]
   const [selSizes, setSelSizes] = useState([]);     // [kichThuocId]
-  const [rows, setRows] = useState({});             // mauSacId → { giaNhap, giaBan, qty: { sizeId: '' } }
-  const [all, setAll] = useState({ giaNhap: '', giaBan: defaultGiaBan ? String(defaultGiaBan) : '', qty: '' });
+  const [rows, setRows] = useState({});             // mauSacId → { giaBan, qty: { sizeId: '' } }
+  const [all, setAll] = useState({ giaBan: defaultGiaBan ? String(defaultGiaBan) : '', qty: '' });
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -59,7 +59,7 @@ export default function VariantMatrixBuilder({
     if (blockedColors.has(id)) return;
     if (selColors.includes(id)) { setSelColors((cur) => cur.filter((x) => x !== id)); return; }
     // màu mới: điền sẵn giá đang nhập ở ô 'Áp cho tất cả'
-    setRows((r) => (r[id] ? r : { ...r, [id]: { giaNhap: all.giaNhap, giaBan: all.giaBan, qty: {} } }));
+    setRows((r) => (r[id] ? r : { ...r, [id]: { giaBan: all.giaBan, qty: {} } }));
     setSelColors((cur) => [...cur, id]);
   };
   const toggleSize = (id) => setSelSizes((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
@@ -95,11 +95,9 @@ export default function VariantMatrixBuilder({
       const items = sizeCols.filter((s) => !daCo(m, s.id) && (r.qty[s.id] ?? '') !== '')
         .map((s) => ({ kichThuocId: s.id, tenKichThuoc: s.tenKichThuoc, soLuong: Number(r.qty[s.id]) }));
       if (items.length === 0) continue;                       // màu không nhập size nào → bỏ qua
-      const giaNhap = toNum(r.giaNhap), giaBan = toNum(r.giaBan);
-      if (giaNhap == null) return setError(`Màu ${c?.tenMau}: nhập giá nhập.`);
+      const giaBan = toNum(r.giaBan);
       if (giaBan == null || giaBan <= 0) return setError(`Màu ${c?.tenMau}: nhập giá bán.`);
-      if (giaNhap > giaBan) return setError(`Màu ${c?.tenMau}: giá nhập không được lớn hơn giá bán.`);
-      groups.push({ mauSacId: m, tenMau: c?.tenMau, maHex: c?.maHex, giaNhap, giaBan, items });
+      groups.push({ mauSacId: m, tenMau: c?.tenMau, maHex: c?.maHex, giaBan, items });
     }
     if (groups.length === 0) return setError('Nhập số lượng cho ít nhất 1 ô (ô trống = không tạo).');
     onSubmit(groups);
@@ -159,13 +157,6 @@ export default function VariantMatrixBuilder({
           <div className="flex flex-wrap items-end gap-2 p-2.5 rounded-lg bg-slate-50 border border-slate-200">
             <span className="font-bold text-slate-600 self-center">Áp cho tất cả:</span>
             <label className="flex flex-col gap-0.5">
-              <span className="text-[10px] text-slate-500">Giá nhập</span>
-              <div className="flex gap-1">
-                <MoneyInput value={all.giaNhap} onChange={(e) => setAll({ ...all, giaNhap: e.target.value })} placeholder="1200000" className={`${inputCls} w-28`} />
-                <button type="button" onClick={() => applyAll('giaNhap')} className="px-2 rounded-lg bg-slate-200 hover:bg-slate-300 font-bold">↓</button>
-              </div>
-            </label>
-            <label className="flex flex-col gap-0.5">
               <span className="text-[10px] text-slate-500">Giá bán</span>
               <div className="flex gap-1">
                 <MoneyInput value={all.giaBan} onChange={(e) => setAll({ ...all, giaBan: e.target.value })} placeholder="1890000" className={`${inputCls} w-28`} />
@@ -187,7 +178,6 @@ export default function VariantMatrixBuilder({
               <thead className="bg-slate-50 text-slate-500">
                 <tr>
                   <th className="px-2 py-2 text-left sticky left-0 bg-slate-50 z-10">Màu</th>
-                  <th className="px-2 py-2 text-left">Giá nhập *</th>
                   <th className="px-2 py-2 text-left">Giá bán *</th>
                   {sizeCols.map((s) => <th key={s.id} className="px-1 py-2 text-center w-14">{s.tenKichThuoc}</th>)}
                   <th className="px-2 py-2 text-center">Tổng SL</th>
@@ -196,7 +186,6 @@ export default function VariantMatrixBuilder({
               <tbody className="divide-y divide-slate-100">
                 {selColors.map((m) => {
                   const c = colorById.get(m); const r = rows[m] || { qty: {} };
-                  const lo = toNum(r.giaNhap) != null && toNum(r.giaBan) != null && toNum(r.giaNhap) > toNum(r.giaBan);
                   return (
                     <tr key={m} className="bg-white">
                       <td className="px-2 py-1.5 sticky left-0 bg-white z-10 whitespace-nowrap font-bold">
@@ -204,8 +193,7 @@ export default function VariantMatrixBuilder({
                         {c?.tenMau}
                         <button type="button" onClick={() => toggleColor(m)} title="Bỏ màu này" className="ml-1.5 text-slate-300 hover:text-red-500">✕</button>
                       </td>
-                      <td className="px-2 py-1.5"><MoneyInput value={r.giaNhap} onChange={(e) => setRow(m, { giaNhap: e.target.value })} placeholder="giá nhập" className={`${inputCls} w-28 ${lo ? '!border-red-400' : ''}`} /></td>
-                      <td className="px-2 py-1.5"><MoneyInput value={r.giaBan} onChange={(e) => setRow(m, { giaBan: e.target.value })} placeholder="giá bán" className={`${inputCls} w-28 ${lo ? '!border-red-400' : ''}`} /></td>
+                      <td className="px-2 py-1.5"><MoneyInput value={r.giaBan} onChange={(e) => setRow(m, { giaBan: e.target.value })} placeholder="giá bán" className={`${inputCls} w-28`} /></td>
                       {sizeCols.map((s) => (
                         <td key={s.id} className="px-1 py-1.5 text-center">
                           {daCo(m, s.id)

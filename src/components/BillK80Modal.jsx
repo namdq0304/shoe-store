@@ -71,6 +71,9 @@ export default function BillK80Modal({ bill, session, onClose }) {
         <div className="border-t border-dashed border-black my-2"></div>
         <div className="flex justify-between"><span>Tạm tính:</span><span>{Number(bill.tongTien).toLocaleString('vi-VN')}₫</span></div>
         <div className="flex justify-between"><span>Giảm giá{bill.maKhuyenMai ? ` (${bill.maKhuyenMai})` : ''}:</span><span>-{Number(bill.tienGiam || 0).toLocaleString('vi-VN')}₫</span></div>
+        {bill.giaoHang && (
+          <div className="flex justify-between"><span>Phí vận chuyển:</span><span>{Number(bill.phiVanChuyen || 0).toLocaleString('vi-VN')}₫</span></div>
+        )}
         <div className="flex justify-between font-black text-sm mt-1"><span>TỔNG CỘNG:</span><span>{Number(bill.thanhTien).toLocaleString('vi-VN')}₫</span></div>
         <div className="flex justify-between mt-1">
           <span>Thanh toán:</span><span className="font-bold">{bill.phuongThuc || '—'}</span>
@@ -83,6 +86,18 @@ export default function BillK80Modal({ bill, session, onClose }) {
         )}
         {bill.maGiaoDich && (
           <div className="flex justify-between"><span>Mã GD:</span><span>{bill.maGiaoDich}</span></div>
+        )}
+        {bill.giaoHang && (
+          <>
+            <div className="border-t border-dashed border-black my-2"></div>
+            <div className="font-black uppercase text-xs text-center">Giao hàng</div>
+            <div>Người nhận: <b>{bill.tenNguoiNhan}</b> - {bill.sdtNguoiNhan}</div>
+            <div>Địa chỉ: {bill.diaChiGiao}</div>
+            {bill.ghiChu && <div>Ghi chú: {bill.ghiChu}</div>}
+            <div className="flex justify-between font-black text-sm mt-1 border border-black px-1.5 py-0.5">
+              <span>THU HỘ (COD):</span><span>{Number(bill.thuHo || 0).toLocaleString('vi-VN')}₫</span>
+            </div>
+          </>
         )}
         <div className="border-t border-dashed border-black my-2"></div>
         <div className="text-center space-y-0.5">

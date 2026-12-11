@@ -35,3 +35,29 @@
   }
   .k80-print-root .k80-bill * { color: #000 !important; }
 }
+
+/* ── Bộ chữ khu quản trị (body.admin-ui do hook useAdminFont bật) ─────────────
+   Be Vietnam Pro: dấu tiếng Việt rõ, gọn cho bảng/biểu mẫu. JetBrains Mono: mã HĐ, SKU, số tiền.
+   Chuẩn hoá: font-black (900) hạ về 800 cho đỡ nặng; số trong bảng dùng tabular-nums để thẳng cột. */
+body.admin-ui {
+  font-family: 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  letter-spacing: -0.005em;
+}
+body.admin-ui .font-mono,
+body.admin-ui code,
+body.admin-ui kbd {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
+  letter-spacing: 0;
+}
+body.admin-ui .font-black { font-weight: 800; }
+body.admin-ui table,
+body.admin-ui input[type="number"],
+body.admin-ui .tabular-nums { font-variant-numeric: tabular-nums; }
+body.admin-ui .uppercase:not([class*="tracking-"]) { letter-spacing: 0.04em; }
+body.admin-ui input,
+body.admin-ui select,
+body.admin-ui textarea,
+body.admin-ui button { font-family: inherit; }

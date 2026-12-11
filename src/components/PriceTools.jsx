@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import chiTietSanPhamApi from '../api/chiTietSanPhamApi';
 import MoneyInput from './MoneyInput';
 
@@ -40,21 +40,17 @@ export function BulkPriceModal({ product, variants, onClose, onDone }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
-  const giaNhapMax = Math.max(0, ...variants
-    .filter((v) => !mauSacId || String(v.mauSacId) === String(mauSacId))
-    .map((v) => Number(v.giaNhap) || 0));
   const soBienThe = variants.filter((v) => !mauSacId || String(v.mauSacId) === String(mauSacId)).length;
-  const PRESETS = ['Điều chỉnh theo giá nhập mới', 'Tăng giá theo thị trường', 'Giảm giá cố định', 'Sửa giá nhập sai'];
+  const PRESETS = ['Tăng giá theo thị trường', 'Giảm giá cố định', 'Điều chỉnh theo mùa', 'Sửa giá bán sai'];
 
   const save = async () => {
     const ban = Number(giaBan);
     if (!giaBan || isNaN(ban) || ban <= 0) return setError('Giá bán phải lớn hơn 0!');
-    if (giaNhapMax && ban < giaNhapMax) return setError(`Giá bán thấp hơn giá nhập cao nhất (${fmt(giaNhapMax)}) — không cho bán lỗ!`);
     if (!lyDo.trim()) return setError('Vui lòng nhập lý do đổi giá!');
     setSaving(true); setError('');
     try {
       const res = await chiTietSanPhamApi.doiGia({
-        sanPhamId: product.id, mauSacId: mauSacId || null, giaBan: ban, lyDo: lyDo.trim(), giuGiaNhap: true,
+        sanPhamId: product.id, mauSacId: mauSacId || null, giaBan: ban, lyDo: lyDo.trim(),
       });
       await onDone?.(res?.message);
       onClose();
@@ -86,7 +82,6 @@ export function BulkPriceModal({ product, variants, onClose, onDone }) {
       <div>
         <label className="block font-bold text-slate-700 uppercase mb-1">Giá bán mới *</label>
         <MoneyInput value={giaBan} onChange={(e) => setGiaBan(e.target.value)} className={inputCls} />
-        {giaNhapMax > 0 && <p className="text-[10px] text-slate-500 mt-1">Giá nhập cao nhất: {fmt(giaNhapMax)}</p>}
       </div>
       <div>
         <label className="block font-bold text-slate-700 uppercase mb-1">Lý do *</label>
@@ -99,74 +94,10 @@ export function BulkPriceModal({ product, variants, onClose, onDone }) {
         </div>
       </div>
       <p className="text-[11px] text-slate-500 leading-relaxed">
-        ✔ Đơn hàng / hoá đơn đã tạo <b>giữ nguyên giá lúc mua</b>; thống kê doanh thu, lợi nhuận cũ không đổi.<br />
+        ✔ Đơn hàng / hoá đơn đã tạo <b>giữ nguyên giá lúc mua</b>; thống kê doanh thu cũ không đổi.<br />
         ✔ Giỏ hàng của khách sẽ hiện thông báo “giá đã thay đổi”; khi đặt hàng với giá cũ, hệ thống yêu cầu khách xác nhận lại.<br />
-        ✔ Giá nhập từng biến thể giữ nguyên. Mọi lần đổi đều ghi vào lịch sử giá.<br />
         💡 Giảm giá có thời hạn (Flash sale, 11.11...) hãy dùng mục <b>Sale sản phẩm</b> — hết hạn tự về giá cũ.
       </p>
-    </Shell>
-  );
-}
-
-/** Lịch sử đổi giá của sản phẩm (mọi biến thể) */
-export function PriceHistoryModal({ product, onClose }) {
-  const [rows, setRows] = useState(null);
-  const [error, setError] = useState('');
-  useEffect(() => {
-    chiTietSanPhamApi.lichSuGia(product.id)
-      .then((r) => setRows(Array.isArray(r) ? r : []))
-      .catch((e) => setError(errMsg(e, 'Không tải được lịch sử giá!')));
-  }, [product.id]);
-
-  const change = (cu, moi) => {
-    const same = (cu == null && moi == null) || (cu != null && moi != null && Number(cu) === Number(moi));
-    if (same) return <span className="text-slate-400">{fmt(moi)}</span>;
-    const up = cu != null && moi != null && Number(moi) > Number(cu);
-    return (
-      <span className="whitespace-nowrap">
-        <span className="text-slate-400 line-through mr-1">{fmt(cu)}</span>
-        <span className={`font-bold ${cu == null ? 'text-slate-800' : up ? 'text-red-600' : 'text-emerald-600'}`}>
-          {cu != null && moi != null ? (up ? '▲ ' : '▼ ') : ''}{fmt(moi)}
-        </span>
-      </span>
-    );
-  };
-
-  return (
-    <Shell wide title={`🕘 Lịch sử giá — ${product.tenSanPham || ''}`} onClose={onClose}>
-      {error && <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-600">⚠️ {error}</div>}
-      {rows === null && !error && <p className="text-slate-500">Đang tải...</p>}
-      {rows?.length === 0 && <p className="text-slate-500">Chưa có lần đổi giá nào.</p>}
-      {rows?.length > 0 && (
-        <div className="border border-slate-200 rounded-xl overflow-x-auto bg-white">
-          <table className="w-full text-left">
-            <thead className="bg-slate-50 text-slate-500 uppercase text-[10px]">
-              <tr>
-                <th className="px-3 py-2">Thời gian</th>
-                <th className="px-3 py-2">Biến thể</th>
-                <th className="px-3 py-2 text-right">Giá bán</th>
-                <th className="px-3 py-2 text-right">Giá nhập</th>
-                <th className="px-3 py-2">Lý do</th>
-                <th className="px-3 py-2">Người đổi</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {rows.map((r) => (
-                <tr key={r.id}>
-                  <td className="px-3 py-2 whitespace-nowrap text-slate-500">
-                    {r.ngayThayDoi ? new Date(r.ngayThayDoi).toLocaleString('vi-VN') : '—'}
-                  </td>
-                  <td className="px-3 py-2 whitespace-nowrap">{r.tenMau} · {r.tenKichThuoc}</td>
-                  <td className="px-3 py-2 text-right">{change(r.giaBanCu, r.giaBanMoi)}</td>
-                  <td className="px-3 py-2 text-right">{change(r.giaNhapCu, r.giaNhapMoi)}</td>
-                  <td className="px-3 py-2 text-slate-600">{r.lyDo || '—'}</td>
-                  <td className="px-3 py-2 text-slate-500">{r.nguoiThayDoi || '—'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
     </Shell>
   );
 }

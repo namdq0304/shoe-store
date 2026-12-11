@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import chiTietSanPhamApi from '../api/chiTietSanPhamApi';
-import { BulkPriceModal, PriceHistoryModal } from './PriceTools';
+import { BulkPriceModal } from './PriceTools';
 import MoneyInput from './MoneyInput';
 import VariantMatrixBuilder from './VariantMatrixBuilder';
 
@@ -12,24 +12,23 @@ const inputCls = 'bg-white border border-slate-300 rounded-lg px-2 py-1 text-sla
 
 /**
  * Biến thể của 1 sản phẩm (trong form sửa sản phẩm).
- * Giá biến thể chỉ có GIÁ NHẬP + GIÁ BÁN. Giảm giá làm ở "Sale sản phẩm" (áp cho mọi biến thể);
+ * Giá biến thể chỉ có GIÁ BÁN. Giảm giá làm ở "Sale sản phẩm" (áp cho mọi biến thể);
  * khi đang sale, cột "Khách trả" hiện giá sau sale.
  */
 export default function ProductVariants({ product: p, isAdmin, variants, loading, onChanged }) {
     const [showAdd, setShowAdd] = useState(false);
     const [editId, setEditId] = useState(null);
-    const [form, setForm] = useState({ soLuong: '', giaBan: '', giaNhap: '' });
+    const [form, setForm] = useState({ soLuong: '', giaBan: '' });
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const [notice, setNotice] = useState('');
-    const [priceModal, setPriceModal] = useState(null); // 'bulk' | 'history'
+    const [priceModal, setPriceModal] = useState(null); // 'bulk'
 
     const startEdit = (v) => {
         setEditId(v.id);
         setForm({
             soLuong: String(v.soLuong ?? 0),
             giaBan: v.giaBan != null ? String(v.giaBan) : '',
-            giaNhap: v.giaNhap != null ? String(v.giaNhap) : '',
         });
         setError('');
     };
@@ -37,22 +36,21 @@ export default function ProductVariants({ product: p, isAdmin, variants, loading
     const saveEdit = async (v) => {
         const qty = Number(form.soLuong);
         if (form.soLuong === '' || !Number.isInteger(qty) || qty < 0) return setError('Số lượng phải là số nguyên ≥ 0');
-        const giaBan = toNum(form.giaBan), giaNhap = toNum(form.giaNhap);
-        if ([giaBan, giaNhap].some(badNum)) return setError('Giá không hợp lệ');
+        const giaBan = toNum(form.giaBan);
+        if (badNum(giaBan)) return setError('Giá không hợp lệ');
         if (giaBan == null || giaBan <= 0) return setError('Vui lòng nhập giá bán');
-        if (giaNhap != null && giaNhap > giaBan) return setError('Giá nhập không được lớn hơn giá bán');
 
-        // Đổi giá → hỏi lý do (lưu vào lịch sử giá); chỉ đổi số lượng thì không hỏi
-        const doiGia = giaBan !== (v.giaBan ?? null) || giaNhap !== (v.giaNhap ?? null);
+        // Đổi giá → hỏi lý do; chỉ đổi số lượng thì không hỏi
+        const doiGia = giaBan !== (v.giaBan ?? null);
         let lyDo = null;
         if (doiGia) {
-            lyDo = window.prompt('Lý do đổi giá (lưu vào lịch sử giá):', 'Điều chỉnh giá');
+            lyDo = window.prompt('Lý do đổi giá:', 'Điều chỉnh giá');
             if (lyDo === null) return;
         }
 
         setBusy(true); setError('');
         try {
-            await chiTietSanPhamApi.update(v.id, { soLuong: qty, giaBan, giaNhap, lyDo });
+            await chiTietSanPhamApi.update(v.id, { soLuong: qty, giaBan, lyDo });
             setEditId(null);
             await onChanged?.();
         } catch (e) { setError(errMsg(e, 'Cập nhật thất bại!')); }
@@ -73,7 +71,7 @@ export default function ProductVariants({ product: p, isAdmin, variants, loading
         (a, b) => a.tenMau.localeCompare(b.tenMau) || Number(a.tenKichThuoc) - Number(b.tenKichThuoc)
     );
     const dangSale = variants.some((v) => v.giaGocHieuLuc != null);
-    const cols = (isAdmin ? 8 : 5) + (dangSale ? 1 : 0);
+    const cols = (isAdmin ? 7 : 5) + (dangSale ? 1 : 0);
     const editingVariant = variants.find((v) => v.id === editId);
     const priceInput = (key) => (
         <MoneyInput value={form[key]}
@@ -89,16 +87,10 @@ export default function ProductVariants({ product: p, isAdmin, variants, loading
                 {isAdmin && !showAdd && (
                     <div className="flex flex-wrap gap-1.5">
                         {variants.length > 0 && (
-                            <>
-                                <button onClick={() => setPriceModal('bulk')}
-                                        className="px-3 py-1.5 bg-white border border-slate-300 hover:border-[#c6f500] text-slate-700 text-[11px] font-black rounded-lg transition">
-                                    💲 Đổi giá hàng loạt
-                                </button>
-                                <button onClick={() => setPriceModal('history')}
-                                        className="px-3 py-1.5 bg-white border border-slate-300 hover:border-[#c6f500] text-slate-700 text-[11px] font-black rounded-lg transition">
-                                    🕘 Lịch sử giá
-                                </button>
-                            </>
+                            <button onClick={() => setPriceModal('bulk')}
+                                    className="px-3 py-1.5 bg-white border border-slate-300 hover:border-[#c6f500] text-slate-700 text-[11px] font-black rounded-lg transition">
+                                💲 Đổi giá hàng loạt
+                            </button>
                         )}
                         <button onClick={() => { setShowAdd(true); setNotice(''); }}
                                 className="px-3 py-1.5 bg-[#c6f500] hover:bg-[#b0dc00] text-black text-[11px] font-black rounded-lg transition">
@@ -133,7 +125,6 @@ export default function ProductVariants({ product: p, isAdmin, variants, loading
                 <BulkPriceModal product={p} variants={variants} onClose={() => setPriceModal(null)}
                                 onDone={async (msg) => { if (msg) setNotice(msg); await onChanged?.(); }} />
             )}
-            {priceModal === 'history' && <PriceHistoryModal product={p} onClose={() => setPriceModal(null)} />}
 
             <div className="border border-slate-200 rounded-xl overflow-x-auto">
                 <table className="w-full text-xs text-left">
@@ -143,7 +134,6 @@ export default function ProductVariants({ product: p, isAdmin, variants, loading
                         <th className="px-3 py-2">Màu</th>
                         <th className="px-3 py-2 text-center">Size</th>
                         <th className="px-3 py-2 text-center">SL</th>
-                        {isAdmin && <th className="px-3 py-2 text-right">Giá nhập</th>}
                         <th className="px-3 py-2 text-right">Giá bán</th>
                         {dangSale && <th className="px-3 py-2 text-right" title="Giá sau sale sản phẩm đang chạy">Khách trả (sale)</th>}
                         {isAdmin && <th className="px-3 py-2 text-center">Đang bán</th>}
@@ -181,13 +171,6 @@ export default function ProductVariants({ product: p, isAdmin, variants, loading
                                                     : 'bg-[#c6f500]/15 text-lime-700'}`}>{v.soLuong}</span>
                                     )}
                                 </td>
-                                {isAdmin && (
-                                    <td className="px-3 py-2 text-right">
-                                        {editing ? priceInput('giaNhap') : (
-                                            <span className={v.giaNhap == null ? 'text-slate-400' : 'text-sky-700'}>{fmt(v.giaNhap)}</span>
-                                        )}
-                                    </td>
-                                )}
                                 <td className="px-3 py-2 text-right">
                                     {editing ? priceInput('giaBan') : <span className="text-slate-800 font-bold">{fmt(v.giaBan)}</span>}
                                 </td>
@@ -249,7 +232,7 @@ function AddVariantForm({ product: p, variants = [], onCancel, onDone }) {
         for (const g of groups) {
             try {
                 const res = await chiTietSanPhamApi.createBulk({
-                    sanPhamId: p.id, mauSacId: g.mauSacId, giaBan: g.giaBan, giaNhap: g.giaNhap,
+                    sanPhamId: p.id, mauSacId: g.mauSacId, giaBan: g.giaBan,
                     items: g.items.map(({ kichThuocId, soLuong }) => ({ kichThuocId, soLuong })),
                 });
                 const sk = res?.skipped || [];

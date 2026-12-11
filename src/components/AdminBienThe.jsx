@@ -35,7 +35,7 @@ const SORTS = [
 
 /**
  * Quản lý biến thể (màu × size) của MỌI sản phẩm trên 1 màn: lọc theo sản phẩm / danh mục / hãng /
- * màu / size / tình trạng kho / khoảng giá; sửa nhanh tồn kho, giá nhập, giá bán ngay trên dòng.
+ * màu / size / tình trạng kho / khoảng giá; sửa nhanh tồn kho, giá bán ngay trên dòng.
  */
 /** sanPham = { id, ma, ten } → chỉ hiện biến thể của sản phẩm đó; onBoSanPham() bỏ lọc; onQuayLai() về Quản lý sản phẩm */
 export default function AdminBienThe({ isAdmin, sanPham = null, onBoSanPham, onQuayLai }) {
@@ -49,7 +49,7 @@ export default function AdminBienThe({ isAdmin, sanPham = null, onBoSanPham, onQ
   const [notice, setNotice] = useState('');
   const [opt, setOpt] = useState({ danhMucs: [], brands: [], colors: [], sizes: [] });
   const [editId, setEditId] = useState(null);
-  const [edit, setEdit] = useState({ soLuong: '', giaNhap: '', giaBan: '' });
+  const [edit, setEdit] = useState({ soLuong: '', giaBan: '' });
   const [saving, setSaving] = useState(false);
 
   // Danh sách cho các ô lọc
@@ -105,25 +105,22 @@ export default function AdminBienThe({ isAdmin, sanPham = null, onBoSanPham, onQ
   // ── Sửa nhanh trên dòng ──
   const startEdit = (r) => {
     setEditId(r.id);
-    setEdit({ soLuong: String(r.soLuong ?? 0), giaNhap: r.giaNhap != null ? String(r.giaNhap) : '', giaBan: r.giaBan != null ? String(r.giaBan) : '' });
+    setEdit({ soLuong: String(r.soLuong ?? 0), giaBan: r.giaBan != null ? String(r.giaBan) : '' });
   };
   const saveEdit = async (r) => {
     const sl = Number(edit.soLuong);
     if (edit.soLuong === '' || !Number.isInteger(sl) || sl < 0) return setError('Số lượng phải là số nguyên ≥ 0');
     const ban = edit.giaBan === '' ? null : Number(edit.giaBan);
-    const nhap = isAdmin ? (edit.giaNhap === '' ? null : Number(edit.giaNhap)) : r.giaNhap;
     if (ban == null || isNaN(ban) || ban <= 0) return setError('Giá bán phải lớn hơn 0');
-    if (nhap != null && (isNaN(nhap) || nhap < 0)) return setError('Giá nhập không hợp lệ');
-    if (nhap != null && nhap > ban) return setError('Giá nhập không được lớn hơn giá bán');
-    const doiGia = ban !== (r.giaBan == null ? null : Number(r.giaBan)) || (isAdmin && nhap !== (r.giaNhap == null ? null : Number(r.giaNhap)));
+    const doiGia = ban !== (r.giaBan == null ? null : Number(r.giaBan));
     let lyDo = null;
     if (doiGia) {
-      lyDo = window.prompt('Lý do đổi giá (lưu vào lịch sử giá):', 'Điều chỉnh giá');
+      lyDo = window.prompt('Lý do đổi giá:', 'Điều chỉnh giá');
       if (lyDo === null) return;
     }
     setSaving(true); setError('');
     try {
-      await chiTietSanPhamApi.update(r.id, { soLuong: sl, giaBan: ban, giaNhap: nhap, lyDo });
+      await chiTietSanPhamApi.update(r.id, { soLuong: sl, giaBan: ban, lyDo });
       setEditId(null);
       setNotice(`Đã cập nhật ${r.maChiTiet}`);
       await load();
@@ -143,7 +140,7 @@ export default function AdminBienThe({ isAdmin, sanPham = null, onBoSanPham, onQ
       {sub && <div className="text-[11px] text-slate-500">{sub}</div>}
     </button>
   );
-  const cols = isAdmin ? 8 : 7;
+  const cols = 7;
 
   return (
     <div className="space-y-5">
@@ -163,12 +160,11 @@ export default function AdminBienThe({ isAdmin, sanPham = null, onBoSanPham, onQ
       )}
 
       {/* Tổng quan kho — bấm để lọc */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {card('Tổng biến thể', tq ? tq.tongBienThe : '…', null, () => setF('tonKho', ''), filter.tonKho === '')}
         {card('Hết hàng', tq ? tq.hetHang : '…', 'Bấm để lọc', () => setF('tonKho', 'het'), filter.tonKho === 'het', 'text-red-600')}
         {card(`Sắp hết (≤ ${tq?.nguongSapHet ?? 5})`, tq ? tq.sapHet : '…', 'Bấm để lọc', () => setF('tonKho', 'sap_het'), filter.tonKho === 'sap_het', 'text-amber-600')}
         {card('Tổng tồn kho', tq ? `${Number(tq.tongTon).toLocaleString('vi-VN')} đôi` : '…', null, null, false)}
-        {isAdmin && card('Giá trị tồn (giá nhập)', tq ? fmt(tq.giaTriTonTheoGiaNhap) : '…', null, null, false, 'text-sky-700')}
       </div>
 
       {/* Bộ lọc */}
@@ -218,7 +214,7 @@ export default function AdminBienThe({ isAdmin, sanPham = null, onBoSanPham, onQ
           </div>
           <label className="flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer select-none">
             <input type="checkbox" checked={filter.chuaCoGia} onChange={(e) => setF('chuaCoGia', e.target.checked)} className="w-4 h-4 accent-lime-600" />
-            Thiếu giá nhập / giá bán
+            Chưa có giá bán
           </label>
           <span className="flex-1" />
           {coLoc && (
@@ -249,7 +245,6 @@ export default function AdminBienThe({ isAdmin, sanPham = null, onBoSanPham, onQ
               <th className="px-3 py-3 font-bold">Màu</th>
               <th className="px-3 py-3 font-bold text-center">Size</th>
               <th className="px-3 py-3 font-bold text-center">Tồn kho</th>
-              {isAdmin && <th className="px-3 py-3 font-bold text-right">Giá nhập</th>}
               <th className="px-3 py-3 font-bold text-right">Giá bán</th>
               <th className="px-3 py-3 font-bold text-center">Sửa</th>
             </tr>
@@ -293,13 +288,6 @@ export default function AdminBienThe({ isAdmin, sanPham = null, onBoSanPham, onQ
                             : 'bg-[#c6f500]/15 text-lime-700'}`}>{r.soLuong}</span>
                     )}
                   </td>
-                  {isAdmin && (
-                    <td className="px-3 py-2 text-right whitespace-nowrap">
-                      {editing
-                        ? <MoneyInput value={edit.giaNhap} onChange={(e) => setEdit({ ...edit, giaNhap: e.target.value })} className={`${cellInput} w-28`} />
-                        : <span className={r.giaNhap == null ? 'text-red-500 font-bold' : 'text-sky-700'}>{r.giaNhap == null ? 'Chưa có' : fmt(r.giaNhap)}</span>}
-                    </td>
-                  )}
                   <td className="px-3 py-2 text-right whitespace-nowrap">
                     {editing
                       ? <MoneyInput value={edit.giaBan} onChange={(e) => setEdit({ ...edit, giaBan: e.target.value })}

@@ -223,7 +223,6 @@ export default function ProductForm({
                         sanPhamId: newId,
                         mauSacId: v.mauSacId,
                         giaBan: v.giaBan,   // mỗi màu có giá bán riêng (bắt buộc ở bảng biến thể)
-                        giaNhap: v.giaNhap,
                         items: v.items.map(({ kichThuocId, soLuong }) => ({ kichThuocId, soLuong })),
                     });
                 } catch (e) {

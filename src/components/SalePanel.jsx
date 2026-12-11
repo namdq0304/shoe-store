@@ -42,7 +42,6 @@ export default function SalePanel({ product, variants = [], isAdmin, onChanged }
   const [saving, setSaving] = useState(false);
 
   const giaBan = useMemo(() => variants.map((v) => Number(v.giaBan)).filter((x) => x > 0).sort((a, b) => a - b), [variants]);
-  const giaNhapMax = useMemo(() => Math.max(0, ...variants.map((v) => Number(v.giaNhap) || 0)), [variants]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -101,7 +100,6 @@ export default function SalePanel({ product, variants = [], isAdmin, onChanged }
     sauMin: apDung(giaBan[0], form.loaiGiam, form.giaTriGiam),
     sauMax: apDung(giaBan[giaBan.length - 1], form.loaiGiam, form.giaTriGiam),
   } : null;
-  const loLo = preview && giaNhapMax > 0 && variants.some((x) => x.giaNhap && apDung(x.giaBan, form.loaiGiam, form.giaTriGiam) < Number(x.giaNhap));
 
   const PRESET = ['Flash Sale', 'Sale cuối tuần', 'Sale 11.11', 'Xả hàng cuối mùa'];
   // Quy tắc chặt (khớp backend): mỗi sản phẩm tối đa 1 sale chưa kết thúc (đang chạy / sắp diễn ra / đang tắt chưa hết hạn)
@@ -179,7 +177,7 @@ export default function SalePanel({ product, variants = [], isAdmin, onChanged }
           </div>
 
           {preview && (
-            <div className={`p-3 rounded-xl border ${loLo ? 'bg-amber-50 border-amber-200' : 'bg-white border-slate-200'}`}>
+            <div className={`p-3 rounded-xl border bg-white border-slate-200`}>
               <span className="text-slate-500">Khách sẽ thấy: </span>
               <span className="text-base font-black text-red-600">
                 {fmt(preview.sauMin)}{preview.sauMax !== preview.sauMin ? ` – ${fmt(preview.sauMax)}` : ''}
@@ -187,7 +185,6 @@ export default function SalePanel({ product, variants = [], isAdmin, onChanged }
               <span className="ml-2 text-slate-400 line-through">
                 {fmt(preview.min)}{preview.max !== preview.min ? ` – ${fmt(preview.max)}` : ''}
               </span>
-              {loLo && <p className="mt-1 text-[11px] text-amber-700 font-bold">⚠ Có biến thể sẽ bán dưới giá nhập — hệ thống sẽ không cho lưu.</p>}
             </div>
           )}
 
