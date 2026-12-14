@@ -460,7 +460,7 @@ export default function ProductPage() {
                 <div className="grid grid-cols-2 gap-2 pt-2">
                   {[
                     { icon: '✅', text: '100% chính hãng' },
-                    { icon: '🔄', text: 'Đổi size 7 ngày' },
+                      { icon: '🎁', text: 'Ưu đãi thành viên hấp dẫn' },
                     { icon: '📦', text: 'Kiểm tra trước khi nhận' },
                     { icon: '🛡️', text: 'Bảo hành 6 tháng' },
                   ].map((u) => (

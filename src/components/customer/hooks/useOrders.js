@@ -9,10 +9,11 @@ export const ORDER_STATUS_LABEL = {
   1: 'Đã thanh toán',
   2: 'Đang chuẩn bị',
   3: 'Đang giao',
-  4: 'Giao thất bại - Hoàn hàng',
+  4: 'Giao thất bại',
   5: 'Đã giao thành công',
   6: 'Đã hủy',
   7: 'Chờ xác nhận',
+  8: 'Giao thất bại',
 };
 
 const pad = (n) => String(n).padStart(2, '0');

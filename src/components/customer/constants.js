@@ -234,7 +234,7 @@ export const HERO_SLIDES = [
 
 export const USP_ITEMS = [
   { icon: '✅', title: '100% chính hãng', desc: 'Cam kết hoàn tiền nếu phát hiện hàng giả' },
-  { icon: '🔄', title: 'Đổi size 7 ngày', desc: 'Hỗ trợ đổi size tận nơi' },
+  { icon: '🎁', title: 'Ưu đãi thành viên', desc: 'Nhận nhiều ưu đãi độc quyền khi mua sắm' },
   { icon: '📦', title: 'Kiểm tra hàng', desc: 'Xem hàng trước khi thanh toán' },
   { icon: '🛡️', title: 'Bảo hành 6 tháng', desc: 'Bảo hành keo, đế, đường chỉ' },
 ];

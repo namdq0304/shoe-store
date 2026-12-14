@@ -16,6 +16,7 @@ const STATUS = {
   5: { label: 'Hoàn thành', cls: 'bg-green-50 text-green-700' },
   6: { label: 'Đã hủy', cls: 'bg-slate-100 text-slate-600' },
   7: { label: 'Chờ xác nhận', cls: 'bg-rose-50 text-rose-700' },
+  8: { label: 'Giao thất bại - Không hoàn hàng', cls: 'bg-red-50 text-red-700' },
 };
 
 /** Bước xử lý đơn online (khớp ONLINE_TIEP_THEO ở HoaDonService): trạng thái hiện tại → các nút */
@@ -25,15 +26,17 @@ const ONLINE_ACTIONS = {
   3: [
     { to: 5, label: '✅ Hoàn thành đơn', primary: true }, // hoàn thành = mặc định đã thu đủ tiền (server tự ghi nhận COD)
     { to: 4, label: '⚠️ Giao thất bại - Hoàn hàng' },      // trạng thái cuối: cộng lại tồn kho, không thao tác tiếp
+    { to: 8, label: '❌ Giao thất bại - Không hoàn hàng' }, // trạng thái cuối: KHÔNG cộng lại tồn kho (hàng mất/hư)
   ],
 };
 /** Trạng thái kết thúc — không hủy / chuyển tiếp được nữa */
-const KET_THUC = [4, 5, 6];
+const KET_THUC = [4, 5, 6, 8];
 /** Không cho hủy: đã kết thúc hoặc đơn đang giao (đã bàn giao vận chuyển) */
 const khongDuocHuy = (x) => KET_THUC.includes(trangThaiHienThi(x)) || x?.trangThai === 3;
 const lyDoKhongHuy = (x) => trangThaiHienThi(x) === 5 ? 'Hóa đơn đã hoàn thành — không thể hủy'
   : x?.trangThai === 4 ? 'Đơn đã giao thất bại & hoàn hàng — không thể hủy'
-  : x?.trangThai === 3 ? 'Đơn đang giao — không thể hủy. Giao không được thì chọn "Giao thất bại - Hoàn hàng"'
+  : x?.trangThai === 8 ? 'Đơn đã giao thất bại (không hoàn hàng) — không thể hủy'
+  : x?.trangThai === 3 ? 'Đơn đang giao — không thể hủy. Giao không được thì chọn "Giao thất bại"'
   : undefined;
 const isOnline = (x) => x?.loaiHoaDon === 'ONLINE';
 /** Đơn có giao hàng: online hoặc bán tại quầy giao về nhà (GIAO_HANG) — cùng luồng 2 → 3 → 5 / 4. */
@@ -176,6 +179,8 @@ export default function InvoicePaymentTab({ onPrintBill }) {
     if (!selected) return;
     let lyDo = 'Cập nhật từ màn hình quản lý hóa đơn';
     const ma = <b className="font-mono text-slate-900">{selected.maHoaDon}</b>;
+    
+    // Trạng thái 4: Giao thất bại - Hoàn hàng
     if (Number(nextStatus) === 4) {
       const kq = await confirm({
         tone: 'warning',
@@ -186,8 +191,22 @@ export default function InvoicePaymentTab({ onPrintBill }) {
         input: { label: 'Lý do', defaultValue: 'Khách không nhận hàng / không liên lạc được', placeholder: 'Để trống nếu không muốn ghi lý do' },
       });
       if (!kq) return;
-      lyDo = kq.value.slice(0, 255) || null; // để trống → không lưu lý do, giao diện tự ẩn dòng lý do
-    } else {
+      lyDo = kq.value.slice(0, 255) || null;
+    } 
+    // Trạng thái 8: Giao thất bại - Không hoàn hàng
+    else if (Number(nextStatus) === 8) {
+      const kq = await confirm({
+        tone: 'danger',
+        title: 'Giao thất bại - Không hoàn hàng',
+        message: <>Xác nhận đơn {ma} giao thất bại và hàng KHÔNG hoàn lại?</>,
+        warning: 'Hàng sẽ KHÔNG được cộng lại vào kho (do mất/hư/khách không trả). Đơn KHÔNG thao tác được nữa.',
+        confirmText: 'Xác nhận',
+        input: { label: 'Lý do', defaultValue: 'Hàng bị mất/hư trong quá trình giao', placeholder: 'Nhập lý do (bắt buộc)' },
+      });
+      if (!kq) return;
+      lyDo = kq.value.slice(0, 255) || null;
+    } 
+    else {
       const tu = STATUS[trangThaiHienThi(selected)]?.label || selected.trangThai;
       const den = STATUS[Number(nextStatus)]?.label || nextStatus;
       const kq = await confirm({

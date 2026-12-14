@@ -72,9 +72,13 @@ export default function Footer({ onSelectTab, onSelectBrand, onOpenSizeChart }) 
                 </svg>
               </div>
               <div>
-                <h4 className="text-sm font-black text-white uppercase tracking-tight">Đổi Size 7 Ngày</h4>
-                <p className="text-xs text-slate-400 mt-1 leading-relaxed">Đổi size tận nơi nếu không vừa vặn. Thủ tục nhanh gọn, không lo bất tiện.</p>
-              </div>
+              <h4 className="text-sm font-black text-white uppercase tracking-tight">
+                Tích Điểm Thành Viên
+              </h4>
+              <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+                Tích lũy điểm thưởng sau mỗi đơn hàng và đổi lấy voucher giảm giá hấp dẫn.
+              </p>
+            </div>
             </div>
 
             {/* 4 */}

@@ -19,11 +19,12 @@ const STEP_FLOW = [
 ];
 
 /** Trạng thái hiện tại → số bước đã đi qua (0-based) trên STEP_FLOW */
-const stepIndex = (tt) => ({ 0: 0, 7: 0, 1: 0, 2: 1, 3: 2, 4: 2, 5: 3 }[tt] ?? 0);
+const stepIndex = (tt) => ({ 0: 0, 7: 0, 1: 0, 2: 1, 3: 2, 4: 2, 8: 2, 5: 3 }[tt] ?? 0);
 
 const DOT = {
   0: 'bg-amber-500', 1: 'bg-emerald-500', 2: 'bg-blue-500', 3: 'bg-violet-500',
   4: 'bg-orange-500', 5: 'bg-green-600', 6: 'bg-slate-400', 7: 'bg-rose-500',
+  8: 'bg-red-600',
 };
 
 const fmt = (v) => {
@@ -49,10 +50,15 @@ export default function OrderTimeline({ lichSu = [], trangThai, online = false, 
   const current = stepIndex(trangThai);
   const lyDoHuy = daHuy ? [...events].reverse().find((e) => e.trangThaiMoi === 6)?.lyDo : null;
   const giaoThatBai = trangThai === 4;
+  const giaoThatBaiKhongHoan = trangThai === 8;
   // Lý do giao thất bại (bỏ tiền tố cũ "Giao thất bại - hoàn hàng:" nếu có); rỗng → không hiện
   const lyDoThatBai = giaoThatBai
     ? ([...events].reverse().find((e) => e.trangThaiMoi === 4)?.lyDo || '')
         .replace(/^giao thất bại\s*-\s*hoàn hàng:\s*/i, '').trim()
+    : '';
+  const lyDoThatBaiKhongHoan = giaoThatBaiKhongHoan
+    ? ([...events].reverse().find((e) => e.trangThaiMoi === 8)?.lyDo || '')
+        .replace(/^giao thất bại\s*-\s*không hoàn hàng:\s*/i, '').trim()
     : '';
 
   // Thời điểm đạt mỗi bước: bước "Đặt hàng" = sự kiện đầu tiên; các bước khác = lần gần nhất chuyển sang trạng thái đó
@@ -70,7 +76,8 @@ export default function OrderTimeline({ lichSu = [], trangThai, online = false, 
           {STEP_FLOW.map((step, i) => {
             const done = i <= current;
             const active = i === current;
-            const failed = active && trangThai === 4;
+            const failed = active && (trangThai === 4 || trangThai === 8);
+            const failedNoReturn = active && trangThai === 8;
             return (
               <li key={step.key} className="relative flex flex-1 flex-col items-center text-center">
                 {i > 0 && (
@@ -96,10 +103,12 @@ export default function OrderTimeline({ lichSu = [], trangThai, online = false, 
         </ol>
       )}
 
-      {showSteps && giaoThatBai && (
+      {showSteps && (giaoThatBai || giaoThatBaiKhongHoan) && (
         <div className={`rounded-xl border border-orange-200 bg-orange-50 px-3 py-2 ${text} text-orange-700`}>
-          ⚠️ Giao hàng thất bại — hàng đã hoàn về shop
-          {lyDoThatBai && <p className="mt-0.5"><span className="font-semibold">Lý do:</span> {lyDoThatBai}</p>}
+          ⚠️ <span className="font-bold">Giao hàng thất bại</span>
+          {(lyDoThatBai || lyDoThatBaiKhongHoan) && (
+            <p className="mt-1"><span className="font-semibold">Lý do:</span> {lyDoThatBai || lyDoThatBaiKhongHoan}</p>
+          )}
         </div>
       )}
 

@@ -35,7 +35,7 @@ export default function AdminPos({ session: propSession, onLogout: propLogout })
     try { sessionStorage.removeItem('vibeflow_pos_bills'); } catch { /* bỏ qua */ }
     if (typeof propLogout === 'function') propLogout();
     storeLogout();
-    navigate('/login');
+    navigate('/admin/login');
   };
 
   const [activeTab, setActiveTab] = useState(isAdmin ? 'dashboard' : 'pos');
