@@ -312,11 +312,6 @@ export default function Footer({ onSelectTab, onSelectBrand, onOpenSizeChart }) 
               </li>
               <li>
                 <span className="hover:text-indigo-400 transition cursor-pointer">
-                  Quy trình đổi trả hàng 7 ngày
-                </span>
-              </li>
-              <li>
-                <span className="hover:text-indigo-400 transition cursor-pointer">
                   Phương thức thanh toán & COD
                 </span>
               </li>

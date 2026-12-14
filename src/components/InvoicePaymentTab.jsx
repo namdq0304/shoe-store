@@ -349,7 +349,25 @@ export default function InvoicePaymentTab({ onPrintBill }) {
             </tbody>
           </table>
         </div>
-        <div className="mt-4 grid gap-2 border-t border-slate-100 pt-4 text-sm sm:ml-auto sm:max-w-sm"><div className="flex justify-between"><span className="text-slate-500">Tổng tiền</span><b>{money(selected.tongTien)}</b></div><div className="flex justify-between"><span className="text-slate-500">Giảm giá</span><b>- {money(selected.tienGiam)}</b></div>{isGiaoHang(selected) && <div className="flex justify-between"><span className="text-slate-500">Phí vận chuyển</span><b>{money(selected.phiVanChuyen)}</b></div>}<div className="flex justify-between"><span className="text-slate-500">Đã thanh toán</span><b className="text-emerald-700">{money(selected.daThanhToan)}</b></div></div>
+        <div className="mt-4 grid gap-2 border-t border-slate-100 pt-4 text-sm sm:ml-auto sm:max-w-sm">
+          <div className="flex justify-between"><span className="text-slate-500">Tổng tiền hàng</span><b>{money(selected.tongTien)}</b></div>
+          <div className="flex justify-between"><span className="text-slate-500">Giảm giá (Khuyến mãi)</span><b className="text-emerald-600">− {money(selected.tienGiam)}</b></div>
+          {isGiaoHang(selected) && <div className="flex justify-between"><span className="text-slate-500">Phí vận chuyển</span><b className="text-orange-600">+ {money(selected.phiVanChuyen)}</b></div>}
+          <div className="flex justify-between border-t border-slate-200 pt-2 text-base font-bold text-slate-900">
+            <span>Thành tiền</span>
+            <span className="text-amber-600">{money(selected.thanhTien)}</span>
+          </div>
+          <div className="flex justify-between pt-1 text-xs">
+            <span className="text-slate-500">Đã thanh toán</span>
+            <b className="text-emerald-700">{money(selected.daThanhToan)}</b>
+          </div>
+          {Number(selected.conPhaiTra || 0) > 0 && (
+            <div className="flex justify-between text-xs">
+              <span className="text-slate-500">Còn phải trả</span>
+              <b className="text-rose-600">{money(selected.conPhaiTra)}</b>
+            </div>
+          )}
+        </div>
         <div className="mt-5 border-t border-slate-100 pt-4">
           <h3 className="mb-3 font-bold">Lịch sử trạng thái</h3>
           <OrderTimeline lichSu={selected.lichSu} trangThai={selected.trangThai} online={isGiaoHang(selected)} showActor />
